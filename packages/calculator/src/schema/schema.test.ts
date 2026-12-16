@@ -52,6 +52,68 @@ describe("Retailer schema", () => {
   });
 });
 
+describe("deregistered retailers", () => {
+  const nulls = { sells_to_households: null, segments: null, checked_at: null };
+  const deregistered = {
+    ...exampleRetailer,
+    status: "deregistered",
+    census_entries: [
+      {
+        code: "R2-998",
+        status: "deregistered",
+        registered_at: "2016-11-30",
+        deregistered_at: "2023-07-12",
+      },
+    ],
+    ...nulls,
+  };
+
+  it("accepts a deregistered retailer with sells_to_households, segments and checked_at null", () => {
+    const r = Retailer.safeParse(deregistered);
+    expect(r.error?.issues).toBeUndefined();
+  });
+
+  it("still accepts a deregistered retailer with those fields filled in", () => {
+    expect(
+      Retailer.safeParse({ ...deregistered, ...exampleRetailer, status: "deregistered" }).success,
+    ).toBe(true);
+  });
+
+  it.each(["sells_to_households", "segments", "checked_at"] as const)(
+    "rejects an active retailer with %s null",
+    (field) => {
+      expect(Retailer.safeParse({ ...exampleRetailer, [field]: null }).success).toBe(false);
+    },
+  );
+
+  it("rejects nulls when status is missing", () => {
+    const noStatus: Record<string, unknown> = { ...exampleRetailer, ...nulls };
+    delete noStatus.status;
+    expect(Retailer.safeParse(noStatus).success).toBe(false);
+  });
+
+  it("keeps checked_at as a date-time when it is a string", () => {
+    expect(Retailer.safeParse({ ...deregistered, checked_at: "2026-12-16" }).success).toBe(false);
+    expect(
+      Retailer.safeParse({ ...deregistered, checked_at: "2026-12-16T10:00:00+01:00" }).success,
+    ).toBe(true);
+  });
+
+  it("generated JSON Schema: nulls only allowed when status is deregistered", () => {
+    const allOf = buildJsonSchemas()["retailer.schema.json"].allOf as unknown[];
+    expect(allOf).toContainEqual({
+      if: { properties: { status: { const: "deregistered" } }, required: ["status"] },
+      else: {
+        properties: {
+          sells_to_households: { type: "string" },
+          segments: { type: "array" },
+          checked_at: { type: "string" },
+        },
+      },
+    });
+  });
+});
+
 describe("Tariff schema", () => {
   it("accepts the fictional example tariff", () => {
     const r = Tariff.safeParse(exampleTariff);

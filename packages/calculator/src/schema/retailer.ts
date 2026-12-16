@@ -42,11 +42,21 @@ export const CensusEntry = z.looseObject({
   deregistered_at: IsoDate.nullable().optional(),
 });
 
-export const SellsToHouseholds = z.enum(["yes", "no", "unclear", "no_public_prices"]);
+export const SellsToHouseholds = z
+  .enum(["yes", "no", "unclear", "no_public_prices"])
+  .nullable()
+  .describe("null only for deregistered retailers, which only carry census data.");
 export const UnclearReason = z
   .enum(["website_down", "no_website", "launching", "not_stated"])
   .nullable()
   .describe("Only when sells_to_households is unclear; null otherwise.");
+
+/** Fields that may be null only when the retailer status is "deregistered". */
+export const DEREGISTERED_ONLY_NULLABLE_FIELDS = [
+  "sells_to_households",
+  "segments",
+  "checked_at",
+] as const;
 
 /** Retailer schema, ported from El Chispas's pass 1 draft. */
 export const Retailer = z
@@ -84,10 +94,13 @@ export const Retailer = z
     evidence_url: z.url().nullable().optional(),
     evidence: z.array(RetailerEvidence).optional(),
     conditions: z.string().nullable().optional(),
-    checked_at: DateTime,
+    checked_at: DateTime.nullable().describe(
+      "When the retailer data was last checked; null only for deregistered retailers.",
+    ),
     requests: z.int().min(0).optional(),
     segments: z
       .array(z.enum(["households", "businesses", "communities"]))
+      .nullable()
       .describe(
         "Customer types the retailer sells to according to its own website; [] if unknown. Items are unique.",
       ),
@@ -115,8 +128,20 @@ export const Retailer = z
         message: "unclear_reason must be null unless sells_to_households is unclear",
       });
     }
-    if (new Set(r.segments).size !== r.segments.length) {
+    if (r.segments !== null && new Set(r.segments).size !== r.segments.length) {
       ctx.addIssue({ code: "custom", path: ["segments"], message: "segments must be unique" });
+    }
+    // Only deregistered retailers (census data only) may leave these fields null.
+    if (r.status !== "deregistered") {
+      for (const field of DEREGISTERED_ONLY_NULLABLE_FIELDS) {
+        if (r[field] === null) {
+          ctx.addIssue({
+            code: "custom",
+            path: [field],
+            message: `${field} may be null only when status is deregistered`,
+          });
+        }
+      }
     }
   });
 

@@ -19,12 +19,26 @@ export function buildJsonSchemas(): Record<
   JsonSchema
 > {
   const retailer = toJson(Retailer, "retailer.schema.json", "Modo Valle retailer");
-  // Zod refinements are not representable in JSON Schema; mirror the unclear_reason rule from the draft.
+  // Post-processing: Zod refinements (superRefine) are not representable in JSON Schema,
+  // so the cross-field rules of the retailer schema are mirrored here by hand.
   retailer.allOf = [
+    // unclear_reason is set only when sells_to_households is "unclear".
     {
       if: { properties: { sells_to_households: { const: "unclear" } } },
       then: { properties: { unclear_reason: { type: "string" } } },
       else: { properties: { unclear_reason: { const: null } } },
+    },
+    // sells_to_households, segments and checked_at may be null only when status is
+    // "deregistered". When status is missing or anything else, they must not be null.
+    {
+      if: { properties: { status: { const: "deregistered" } }, required: ["status"] },
+      else: {
+        properties: {
+          sells_to_households: { type: "string" },
+          segments: { type: "array" },
+          checked_at: { type: "string" },
+        },
+      },
     },
   ];
   const segments = (retailer.properties as Record<string, JsonSchema>).segments;
