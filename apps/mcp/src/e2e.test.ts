@@ -1,5 +1,5 @@
 /**
- * End-to-end test: starts the local HTTP server and calls the three tools with
+ * End-to-end test: starts the local HTTP server and calls the tools with
  * the MCP client SDK over Streamable HTTP.
  *
  * Set MCP_TRANSCRIPT=/path/to/file.md to save the JSON-RPC requests and responses.
@@ -87,7 +87,7 @@ function textOf(result: Awaited<ReturnType<Client["callTool"]>>): Record<string,
 }
 
 describe("MCP over Streamable HTTP (end to end)", () => {
-  it("lists and calls the three tools", async () => {
+  it("lists and calls the five tools", async () => {
     const client = new Client({ name: "e2e", version: "0.0.0" });
     const transport = new StreamableHTTPClientTransport(new URL(baseUrl + "/mcp"), {
       fetch: recordingFetch,
@@ -98,7 +98,9 @@ describe("MCP over Streamable HTTP (end to end)", () => {
     expect(tools.tools.map((t) => t.name).sort()).toEqual([
       "dataset_info",
       "get_retailer",
+      "get_tariff",
       "search_retailers",
+      "search_tariffs",
     ]);
     for (const tool of tools.tools) {
       expect(tool.description ?? "").not.toBe("");
@@ -129,6 +131,36 @@ describe("MCP over Streamable HTTP (end to end)", () => {
     const got = textOf(await client.callTool({ name: "get_retailer", arguments: { id } }));
     expect(got.found).toBe(true);
     expect((got.retailer as { id: string }).id).toBe(id);
+
+    expect(Array.isArray(got.tariffs)).toBe(true);
+    expect(info).toHaveProperty("tariffs");
+    expect(info).toHaveProperty("tariffs_by_pricing_type");
+
+    const tariffSearch = textOf(
+      await client.callTool({ name: "search_tariffs", arguments: { limit: 3 } }),
+    );
+    const tariffs = tariffSearch.results as { retailer_id: string; tariff_id: string }[];
+    expect(tariffSearch.total_matches).toBeGreaterThan(0);
+    expect(tariffs.length).toBeLessThanOrEqual(3);
+    const first = tariffs[0];
+    if (!first) throw new Error("Expected at least one tariff");
+    const tariff = textOf(
+      await client.callTool({
+        name: "get_tariff",
+        arguments: { retailer_id: first.retailer_id, tariff_id: first.tariff_id },
+      }),
+    );
+    expect(tariff.found).toBe(true);
+    expect((tariff.tariff as { tariff_id: string }).tariff_id).toBe(first.tariff_id);
+    expect(tariff).toHaveProperty("evidence");
+    expect(tariff).toHaveProperty("checked_at");
+
+    const missingTariff = await client.callTool({
+      name: "get_tariff",
+      arguments: { retailer_id: first.retailer_id, tariff_id: "no-such-tariff" },
+    });
+    expect(missingTariff.isError).toBe(true);
+    expect(textOf(missingTariff).found).toBe(false);
 
     const missing = await client.callTool({
       name: "get_retailer",

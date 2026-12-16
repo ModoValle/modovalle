@@ -20,6 +20,7 @@ export interface LlmsBundle {
   source: { repo: string; ref: string; commit: string | null; commit_date: string | null };
   retailers: { file: string; record: Record<string, unknown> }[];
   schemas?: { file: string; title: string | null }[];
+  tariffs?: { file: string; record: Record<string, unknown> }[];
 }
 
 function count(records: Record<string, unknown>[], status: string): number {
@@ -99,6 +100,28 @@ export function renderLlmsTxt(bundle: LlmsBundle): string {
         ".",
     );
   }
+  const tariffs = (bundle.tariffs ?? []).map((t) => t.record);
+  if (tariffs.length > 0) {
+    const tariffRetailers = new Set((bundle.tariffs ?? []).map((t) => t.file.split("/")[0] ?? ""))
+      .size;
+    const byType = ["fixed", "time_of_use", "indexed", "flat_fee"].map(
+      (k) => tariffs.filter((t) => t.pricing_type === k).length + " " + k,
+    );
+    const nullType = tariffs.filter(
+      (t) => t.pricing_type === null || t.pricing_type === undefined,
+    ).length;
+    dataLines.push(
+      "- It also contains " +
+        tariffs.length +
+        " household tariff records from " +
+        tariffRetailers +
+        " retailers, by pricing type: " +
+        byType.join(", ") +
+        ", and " +
+        nullType +
+        " with pricing type not published.",
+    );
+  }
   dataLines.push(
     "- The website and the MCP server are rebuilt from the latest ModoValle/data main whenever the data changes, and at least once a day.",
   );
@@ -135,9 +158,16 @@ export function renderLlmsTxt(bundle: LlmsBundle): string {
       ", max " +
       MAX_LIMIT +
       ") and `offset` (default 0).",
-    "  - `get_retailer`: the full published record of one retailer, by `id` (a tax id is also accepted).",
-    "  - `dataset_info`: retailer counts by status and by `sells_to_households`, the data commit and its date, the CC BY 4.0 licence and the disclaimer.",
+    "  - `get_retailer`: the full published record of one retailer, by `id` (a tax id is also accepted), plus the retailer's `tariffs` list (tariff id, name, pricing_type), empty when it has none.",
+    "  - `search_tariffs`: list household tariffs, optionally filtered by `retailer_id`, `pricing_type` (`fixed`, `time_of_use`, `indexed`, `flat_fee`), `status` (`active`, `discontinued`, `unknown`) and `unusual` (true or false). Paged with `limit` (default " +
+      DEFAULT_LIMIT +
+      ", max " +
+      MAX_LIMIT +
+      ") and `offset` (default 0). Returns compact results with the published energy and power prices.",
+    "  - `get_tariff`: the full published record of one tariff, by `retailer_id` and `tariff_id`, including its `evidence` and `checked_at`.",
+    "  - `dataset_info`: retailer counts by status and by `sells_to_households`, the tariff count and tariff counts by `pricing_type` (null kept as its own bucket), the data commit and its date, the CC BY 4.0 licence and the disclaimer.",
     "- Every retailer in a response includes `source_url` (its file in ModoValle/data on GitHub, at the bundled commit), `evidence_urls` and `checked_at`. Unknown values are null.",
+    "- Tariff prices are as published and exclude discounts. A null value, or a field listed in `not_published`, means the value is not published. Always confirm the current price with the retailer.",
     "",
     "## Disclaimer",
     "",

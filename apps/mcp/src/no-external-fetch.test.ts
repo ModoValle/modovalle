@@ -74,7 +74,7 @@ afterAll(async () => {
 });
 
 describe("no external fetch at request time", () => {
-  it("serves all three tools without any network call", async () => {
+  it("serves all five tools, including the tariff tools, without any network call", async () => {
     const realFetch = globalThis.fetch;
     const spies = [
       vi.spyOn(globalThis, "fetch").mockImplementation(blocked("fetch")),
@@ -114,6 +114,11 @@ describe("no external fetch at request time", () => {
         { name: "dataset_info", arguments: {} },
         { name: "search_retailers", arguments: { query: "energia", limit: 5 } },
         { name: "get_retailer", arguments: { id: "electra-norte" } },
+        { name: "search_tariffs", arguments: { retailer_id: "a-tu-lado-energia", limit: 5 } },
+        {
+          name: "get_tariff",
+          arguments: { retailer_id: "a-tu-lado-energia", tariff_id: "discriminacion-horaria" },
+        },
       ];
       for (const call of calls) {
         const result = await client.callTool(call);

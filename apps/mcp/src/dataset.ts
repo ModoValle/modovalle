@@ -8,6 +8,7 @@
 import bundleJson from "../generated/data-bundle.json" with { type: "json" };
 
 export type RetailerRecord = Record<string, unknown>;
+export type TariffRecord = Record<string, unknown>;
 
 export const LICENSE = "CC BY 4.0";
 export const LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";
@@ -23,6 +24,8 @@ export interface DataBundle {
     commit_date: string | null;
   };
   retailers: { file: string; record: RetailerRecord }[];
+  /** Tariff files. Missing in bundles written before tariffs were bundled. */
+  tariffs?: { file: string; record: TariffRecord }[];
 }
 
 export interface IndexedRetailer {
@@ -41,9 +44,24 @@ export interface IndexedRetailer {
   taxKey: string | null;
 }
 
+export interface IndexedTariff {
+  retailer_id: string;
+  tariff_id: string;
+  record: TariffRecord;
+  /** GitHub URL of the tariff file at the bundled commit. */
+  source_url: string;
+  pricing_type: string | null;
+  status: string | null;
+  unusual: boolean | null;
+}
+
 export interface Dataset {
   retailers: IndexedRetailer[];
   byId: Map<string, IndexedRetailer>;
+  /** All bundled tariffs, sorted by retailer_id then tariff_id. */
+  tariffs: IndexedTariff[];
+  /** Tariffs of each retailer, keyed by retailer id. */
+  tariffsByRetailer: Map<string, IndexedTariff[]>;
   data_commit: string | null;
   data_date: string | null;
   data_commit_url: string | null;
@@ -104,9 +122,34 @@ export function buildDataset(bundle: DataBundle): Dataset {
     };
   });
   retailers.sort((a, b) => a.nameKey.localeCompare(b.nameKey, "en") || a.id.localeCompare(b.id));
+  const tariffs = (bundle.tariffs ?? []).map(({ file, record }): IndexedTariff => {
+    const [dir = "", name = ""] = file.split("/");
+    return {
+      retailer_id: str(record.retailer_id) ?? dir,
+      tariff_id: str(record.tariff_id) ?? name.replace(/\.json$/, ""),
+      record,
+      source_url: `https://github.com/${bundle.source.repo}/blob/${ref}/tariffs/${file}`,
+      pricing_type: str(record.pricing_type),
+      status: str(record.status),
+      unusual: typeof record.unusual === "boolean" ? record.unusual : null,
+    };
+  });
+  tariffs.sort(
+    (a, b) =>
+      a.retailer_id.localeCompare(b.retailer_id, "en") ||
+      a.tariff_id.localeCompare(b.tariff_id, "en"),
+  );
+  const tariffsByRetailer = new Map<string, IndexedTariff[]>();
+  for (const t of tariffs) {
+    const list = tariffsByRetailer.get(t.retailer_id);
+    if (list) list.push(t);
+    else tariffsByRetailer.set(t.retailer_id, [t]);
+  }
   return {
     retailers,
     byId: new Map(retailers.map((r) => [r.id, r])),
+    tariffs,
+    tariffsByRetailer,
     data_commit: commit,
     data_date: bundle.source.commit_date,
     data_commit_url:
