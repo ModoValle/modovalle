@@ -1,47 +1,9 @@
 /**
- * Turns normalised retailer records into the English labels shown on the site.
- * Rule: a missing or null value is shown as "Unknown", never as "no".
+ * Turns normalised retailer records into the labels shown on the site.
+ * Rule: a missing or null value is shown as "Unknown" / "Sin datos", never as "no".
  */
+import { STRINGS, type Locale } from "./i18n.js";
 import type { Retailer } from "./retailers.js";
-
-export const UNKNOWN = "Unknown";
-
-/**
- * Official CNMC census legend for the scope codes ("Ámbito actuación"), in English.
- * Any code not on this list is shown exactly as written in the census.
- */
-export const SCOPE_MEANINGS: Readonly<Record<string, string>> = {
-  N: "National",
-  P: "Peninsular",
-  // Lowercase "p" as written in the census, a casing variant of "P".
-  p: "Peninsular",
-  AL: "Alicante",
-  AN: "Andorra",
-  AR: "Aragón",
-  B: "Barcelona",
-  CAT: "Catalonia",
-  GE: "Girona",
-  MU: "Murcia",
-  RI: "La Rioja",
-  T: "Tarragona",
-  V: "Valencian Community",
-  "INT FR": "Exchange with France",
-  SB: "Balearic system",
-  GC: "Gran Canaria",
-  TG: "Tenerife–La Gomera",
-  FL: "Fuerteventura–Lanzarote",
-  PA: "La Palma",
-  HI: "El Hierro",
-  CE: "Ceuta",
-  ML: "Melilla",
-};
-
-export const UNCLEAR_REASONS: Readonly<Record<string, string>> = {
-  website_down: "website down",
-  no_website: "no website found",
-  launching: "still launching",
-  not_stated: "not stated on its website",
-};
 
 export interface Label {
   text: string;
@@ -49,55 +11,58 @@ export interface Label {
   filter: string;
 }
 
-export function sellsLabel(retailer: Retailer): Label {
+export function sellsLabel(retailer: Retailer, locale: Locale): Label {
+  const t = STRINGS[locale];
   switch (retailer.sellsToHouseholds) {
     case "yes":
     case "no_public_prices":
-      return { text: "Yes", filter: "yes" };
+      return { text: t.yes, filter: "yes" };
     case "no":
-      return { text: "No", filter: "no" };
+      return { text: t.no, filter: "no" };
     case "unclear": {
       const reason =
-        retailer.unclearReason !== null ? UNCLEAR_REASONS[retailer.unclearReason] : undefined;
-      return { text: reason ? `Unclear (${reason})` : "Unclear", filter: "unclear" };
+        retailer.unclearReason !== null ? t.unclearReasons[retailer.unclearReason] : undefined;
+      return { text: reason ? `${t.unclear} (${reason})` : t.unclear, filter: "unclear" };
     }
     default:
-      return { text: UNKNOWN, filter: "unknown" };
+      return { text: t.unknown, filter: "unknown" };
   }
 }
 
-export function pricesLabel(retailer: Retailer): Label {
+export function pricesLabel(retailer: Retailer, locale: Locale): Label {
+  const t = STRINGS[locale];
   switch (retailer.sellsToHouseholds) {
     case "yes":
-      return { text: "Yes", filter: "yes" };
+      return { text: t.yes, filter: "yes" };
     case "no_public_prices":
-      return { text: "No public prices", filter: "no" };
+      return { text: t.noPublicPrices, filter: "no" };
     case "unclear":
-      return { text: "Unclear", filter: "unclear" };
+      return { text: t.unclear, filter: "unclear" };
     case "no":
       // Does not sell to households, so publishing household prices does not apply.
-      return { text: "Not applicable", filter: "na" };
+      return { text: t.notApplicable, filter: "na" };
     default:
-      return { text: UNKNOWN, filter: "unknown" };
+      return { text: t.unknown, filter: "unknown" };
   }
 }
 
-export function membershipLabel(retailer: Retailer): Label {
+export function membershipLabel(retailer: Retailer, locale: Locale): Label {
+  const t = STRINGS[locale];
   const membership = retailer.membershipRequired;
   if (membership === null || membership.required === null) {
-    return { text: UNKNOWN, filter: "unknown" };
+    return { text: t.unknown, filter: "unknown" };
   }
-  if (!membership.required) return { text: "No", filter: "no" };
+  if (!membership.required) return { text: t.no, filter: "no" };
   const fee =
     membership.fee !== null
-      ? ` (${membership.fee.toLocaleString("en", { maximumFractionDigits: 2 })} € fee)`
+      ? ` (${membership.fee.toLocaleString(locale, { maximumFractionDigits: 2 })}${t.feeSuffix})`
       : "";
-  return { text: `Yes${fee}`, filter: "yes" };
+  return { text: `${t.yes}${fee}`, filter: "yes" };
 }
 
-/** Region name for a census scope code, or the raw code when its meaning is unknown. */
-export function scopeLabel(code: string): string {
-  return SCOPE_MEANINGS[code] ?? code;
+/** Region name for a census scope code, or the raw code when it is not on the official legend. */
+export function scopeLabel(code: string, locale: Locale): string {
+  return STRINGS[locale].scopeNames[code] ?? code;
 }
 
 export interface AreaLabel {
@@ -106,18 +71,36 @@ export interface AreaLabel {
   fromCensus: boolean;
 }
 
-export function areaLabel(retailer: Retailer): AreaLabel {
+export function areaLabel(retailer: Retailer, locale: Locale): AreaLabel {
   if (retailer.serviceArea !== null) {
     return { text: retailer.serviceArea.join(", "), fromCensus: false };
   }
   if (retailer.scope.length > 0) {
-    return { text: retailer.scope.map(scopeLabel).join(", "), fromCensus: true };
+    return {
+      text: retailer.scope.map((code) => scopeLabel(code, locale)).join(", "),
+      fromCensus: true,
+    };
   }
-  return { text: UNKNOWN, fromCensus: false };
+  return { text: STRINGS[locale].unknown, fromCensus: false };
 }
 
-export const SOURCE_LABELS: Readonly<Record<NonNullable<Retailer["sourceKind"]>, string>> = {
-  prices: "Prices",
-  evidence: "Source",
-  website: "Website",
-};
+export interface Stats {
+  /** Number of retailer records loaded from the data repository. */
+  reviewed: number;
+  /** Retailers that sell to households and publish their prices. */
+  withPublishedPrices: number;
+  hasData: boolean;
+}
+
+/** Stats are always derived from the loaded data, never hardcoded. */
+export function computeStats(retailers: readonly Retailer[]): Stats {
+  return {
+    reviewed: retailers.length,
+    withPublishedPrices: retailers.filter((r) => r.sellsToHouseholds === "yes").length,
+    hasData: retailers.length > 0,
+  };
+}
+
+export function formatNumber(value: number, locale: Locale): string {
+  return value.toLocaleString(locale);
+}

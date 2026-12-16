@@ -1,4 +1,8 @@
+import { inject } from "@vercel/analytics";
 import "./styles.css";
+
+// Vercel Web Analytics (cookieless). Loads /_vercel/insights/script.js on Vercel.
+inject();
 
 /** Client-side search and filters for the retailer table. Progressive enhancement. */
 function setupFilters(): void {
@@ -27,10 +31,15 @@ function setupFilters(): void {
       if (matches) visible += 1;
     }
     if (count) {
+      const one = count.dataset.one ?? "";
+      const many = count.dataset.many ?? "";
+      const filtered = count.dataset.filtered ?? "";
       count.textContent =
         visible === rows.length
-          ? `${rows.length} retailer${rows.length === 1 ? "" : "s"}`
-          : `${visible} of ${rows.length} retailers`;
+          ? rows.length === 1
+            ? one
+            : many.replace("{n}", String(rows.length))
+          : filtered.replace("{visible}", String(visible)).replace("{total}", String(rows.length));
     }
     if (none) none.hidden = visible !== 0;
   };
