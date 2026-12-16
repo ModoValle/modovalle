@@ -4,6 +4,17 @@ import { countReviewed, DATA_REPO_URL, type LoadResult } from "./retailers.js";
 
 const DATA_LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";
 
+/** Public URL of the remote MCP server. */
+export const MCP_URL = "https://mcp.modovalle.app";
+
+const COPY_ICON = `<svg class="icon-copy" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="5.5" y="5.5" width="8" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-7a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
+const CHECK_ICON = `<svg class="icon-check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
+
+function renderMcp(locale: Locale): string {
+  const t = STRINGS[locale];
+  return `<p class="mcp-line">${t.mcpLine} <span class="mcp-endpoint"><code class="mcp-url">${MCP_URL}</code><button type="button" class="copy-button" data-copy="${MCP_URL}" data-copied="${escapeHtml(t.copiedMcpUrl)}" data-failed="${escapeHtml(t.copyFailedMcpUrl)}" aria-label="${escapeHtml(t.copyMcpUrl)}" title="${escapeHtml(t.copyMcpUrl)}" hidden>${COPY_ICON}${CHECK_ICON}</button></span><span class="visually-hidden copy-status" role="status" aria-live="polite"></span></p>`;
+}
+
 export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -81,13 +92,13 @@ export function renderPage(locale: Locale, result: LoadResult): string {
         <li>
           <p>${t.contributeBefore}<a href="${DATA_REPO_URL}">${t.contributeData}</a>${t.contributeMiddle}<a href="${DATA_REPO_URL}/issues">${t.contributeIssues}</a>${t.contributeOr}<a href="${DATA_REPO_URL}/pulls">${t.contributePulls}</a>${t.contributeAfter}</p>
         </li>
-        <li><p>${t.mcpLine} <span class="status">${t.comingSoon}</span></p></li>
+        <li>${renderMcp(locale)}</li>
       </ul>
     </main>
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <p class="footer-meta"><a href="${DATA_LICENSE_URL}">${t.footerLicense}</a> · ${t.footerDaily}</p>
+        <p class="footer-meta"><a href="${DATA_LICENSE_URL}">${t.footerLicense}</a> · ${t.footerDaily} · <a href="/llms.txt">llms.txt</a></p>
         <p class="footer-disclaimer">${t.disclaimer}</p>
       </div>
     </footer>

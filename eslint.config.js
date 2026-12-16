@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint";
 import prettier from "eslint-config-prettier";
 
 export default defineConfig(
-  globalIgnores(["**/node_modules/**", "**/dist/**", "**/coverage/**"]),
+  globalIgnores(["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/.vercel/**"]),
   js.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
   {

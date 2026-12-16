@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "pnpm --filter @modovalle/mcp bundle:data && vite",
+    "build": "pnpm --filter @modovalle/mcp bundle:data && vite build && pnpm --filter @modovalle/mcp build:vercel",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

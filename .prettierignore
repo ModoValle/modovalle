@@ -8,3 +8,5 @@ packages/*/schemas/*.json
 # Web build output and generated caches
 apps/web/dist/
 apps/web/.vite/
+**/.vercel/
+apps/mcp/generated/

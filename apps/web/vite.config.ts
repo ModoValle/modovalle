@@ -3,27 +3,53 @@ import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import type { Locale } from "./src/lib/i18n.js";
 import { renderPage } from "./src/lib/page.js";
-import {
-  loadRetailers,
-  normaliseRetailer,
-  type LoadResult,
-  type RawRetailer,
-} from "./src/lib/retailers.js";
+import { normaliseRetailer, type LoadResult, type RawRetailer } from "./src/lib/retailers.js";
 
 const PLACEHOLDER = "<!-- page -->";
 const DEV_SCRIPT = '<script type="module" src="/src/main.ts"></script>';
 
+const BUNDLE_PATH = resolve(import.meta.dirname, "../mcp/generated/data-bundle.json");
+
+interface DataBundleFile {
+  retailers: { file: string; record: RawRetailer }[];
+}
+
+function toResult(raw: RawRetailer[], message: string): LoadResult {
+  const retailers = raw.map((item) => normaliseRetailer(item)).filter((item) => item !== null);
+  return { status: retailers.length > 0 ? "ok" : "empty", retailers, message };
+}
+
 /**
- * Loads a local JSON fixture instead of the data repository. Only honoured by
+ * Loads a local JSON fixture instead of the bundled data. Only honoured by
  * the dev server and by test builds (`--mode test`); production builds refuse it.
  */
 async function loadFixture(path: string): Promise<LoadResult> {
   const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
-  const retailers = (Array.isArray(parsed) ? parsed : [])
-    .map((item) => normaliseRetailer(item as RawRetailer))
-    .filter((item) => item !== null);
+  const retailers = Array.isArray(parsed) ? (parsed as RawRetailer[]) : [];
   console.log(`[modovalle-web] retailers: using local fixture ${path} (${retailers.length})`);
-  return { status: retailers.length > 0 ? "ok" : "empty", retailers, message: "fixture" };
+  return toResult(retailers, "fixture");
+}
+
+/**
+ * Reads the data bundle written by `apps/mcp` (`bundle:data`), which holds every
+ * retailer file from the latest ModoValle/data main commit together with that
+ * commit's SHA and date. The same bundle is compiled into the MCP function.
+ */
+async function loadBundle(): Promise<LoadResult> {
+  let bundle: DataBundleFile;
+  try {
+    bundle = JSON.parse(await readFile(BUNDLE_PATH, "utf8")) as DataBundleFile;
+  } catch {
+    throw new Error(
+      `Data bundle not found at ${BUNDLE_PATH}. Run "pnpm --filter @modovalle/mcp bundle:data" first (the web build script does this).`,
+    );
+  }
+  const result = toResult(
+    bundle.retailers.map((r) => r.record),
+    "bundle",
+  );
+  console.log(`[modovalle-web] retailers: using data bundle (${result.retailers.length})`);
+  return result;
 }
 
 /**
@@ -54,7 +80,7 @@ function pagesPlugin(): Plugin {
           }
           result = await loadFixture(fixture);
         } else {
-          result = await loadRetailers();
+          result = await loadBundle();
         }
         const page = renderPage(locale, result);
         if (html.includes(DEV_SCRIPT)) return page;
