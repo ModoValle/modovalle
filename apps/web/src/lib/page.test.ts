@@ -119,6 +119,14 @@ describe("renderPage", () => {
     }
   });
 
+  it("links by xavijam in the footer, in both locales", () => {
+    for (const locale of LOCALES) {
+      expect(renderPage(locale, empty)).toContain(
+        '<p class="footer-credit"><a href="https://xavijam.com">by xavijam</a></p>',
+      );
+    }
+  });
+
   it("has the same keys in both locales", () => {
     expect(Object.keys(STRINGS.es).sort()).toEqual(Object.keys(STRINGS.en).sort());
   });

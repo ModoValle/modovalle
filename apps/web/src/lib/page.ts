@@ -100,6 +100,7 @@ export function renderPage(locale: Locale, result: LoadResult): string {
       <div class="container footer-inner">
         <p class="footer-meta"><a href="${DATA_LICENSE_URL}">${t.footerLicense}</a> · ${t.footerDaily} · <a href="/llms.txt">llms.txt</a></p>
         <p class="footer-disclaimer">${t.disclaimer}</p>
+        <p class="footer-credit"><a href="https://xavijam.com">by xavijam</a></p>
       </div>
     </footer>
   </body>

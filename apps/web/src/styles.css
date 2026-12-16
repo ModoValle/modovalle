@@ -234,6 +234,10 @@ main {
   color: var(--muted);
 }
 
+.footer-credit {
+  margin-top: 0.35rem !important;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
