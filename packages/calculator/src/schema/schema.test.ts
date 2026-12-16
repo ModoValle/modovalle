@@ -1,0 +1,141 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+
+import { buildJsonSchemas, Retailer, serializeJsonSchema, Tariff } from "./index.js";
+import { exampleRetailer, exampleTariff } from "./fixtures.test-data.js";
+
+const schemasDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "schemas");
+
+describe("Retailer schema", () => {
+  it("accepts the fictional example retailer", () => {
+    expect(Retailer.safeParse(exampleRetailer).success).toBe(true);
+  });
+
+  it("keeps unknown CNMC scope codes and malformed values raw", () => {
+    const parsed = Retailer.parse({
+      ...exampleRetailer,
+      scope: ["CAMPRODON LLANARS (GE)", "SB: CE", "V"],
+    });
+    expect(parsed.scope).toEqual(["CAMPRODON LLANARS (GE)", "SB: CE", "V"]);
+  });
+
+  it("requires unclear_reason only when sells_to_households is unclear", () => {
+    expect(Retailer.safeParse({ ...exampleRetailer, sells_to_households: "unclear" }).success).toBe(
+      false,
+    );
+    expect(
+      Retailer.safeParse({
+        ...exampleRetailer,
+        sells_to_households: "unclear",
+        unclear_reason: "website_down",
+      }).success,
+    ).toBe(true);
+    expect(Retailer.safeParse({ ...exampleRetailer, unclear_reason: "website_down" }).success).toBe(
+      false,
+    );
+  });
+
+  it("rejects bad ids, census codes and duplicate segments", () => {
+    expect(Retailer.safeParse({ ...exampleRetailer, id: "Example Energia" }).success).toBe(false);
+    expect(
+      Retailer.safeParse({
+        ...exampleRetailer,
+        census_entries: [{ code: "X-1", status: "active" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      Retailer.safeParse({ ...exampleRetailer, segments: ["households", "households"] }).success,
+    ).toBe(false);
+  });
+});
+
+describe("Tariff schema", () => {
+  it("accepts the fictional example tariff", () => {
+    const r = Tariff.safeParse(exampleTariff);
+    expect(r.error?.issues).toBeUndefined();
+  });
+
+  it("rejects 0 as a price (unknown is null, never 0)", () => {
+    const bad = { ...exampleTariff, energy_price_eur_kwh: { p1: 0, p2: 0.15, p3: 0.1 } };
+    expect(Tariff.safeParse(bad).success).toBe(false);
+  });
+
+  it("requires p2/p3 to be null for single-period tariffs", () => {
+    expect(Tariff.safeParse({ ...exampleTariff, energy_periods: 1 }).success).toBe(false);
+    const single = {
+      ...exampleTariff,
+      energy_periods: 1,
+      energy_price_eur_kwh: { p1: 0.15, p2: null, p3: null },
+    };
+    expect(Tariff.safeParse(single).success).toBe(true);
+  });
+
+  it("requires null power prices when power is passed through at cost", () => {
+    expect(Tariff.safeParse({ ...exampleTariff, power_pass_through: true }).success).toBe(false);
+    const passThrough = {
+      ...exampleTariff,
+      power_pass_through: true,
+      power_price_eur_kw_day: { p1: null, p2: null },
+    };
+    expect(Tariff.safeParse(passThrough).success).toBe(true);
+  });
+
+  it("ties the indexed block to pricing_type", () => {
+    expect(Tariff.safeParse({ ...exampleTariff, pricing_type: "indexed" }).success).toBe(false);
+    const indexed = {
+      ...exampleTariff,
+      pricing_type: "indexed",
+      indexed: {
+        index: "OMIE",
+        margin_eur_kwh: 0.01,
+        management_fee: null,
+        formula_text: "OMIE + margin",
+      },
+    };
+    expect(Tariff.safeParse(indexed).success).toBe(true);
+  });
+
+  it("requires exactly one of percent or eur_amount in a discount", () => {
+    const discount = {
+      applies_to: "energy",
+      percent: 5,
+      eur_amount: 2,
+      months: null,
+      condition: null,
+      note: null,
+    };
+    expect(Tariff.safeParse({ ...exampleTariff, discounts: [discount] }).success).toBe(false);
+  });
+
+  it("requires virtual_battery when surplus mode is virtual_battery", () => {
+    const vb = { ...exampleTariff, surplus: { mode: "virtual_battery", price: null, cap: null } };
+    expect(Tariff.safeParse(vb).success).toBe(false);
+  });
+
+  it("rejects unknown fields", () => {
+    expect(Tariff.safeParse({ ...exampleTariff, territories: ["P"] }).success).toBe(false);
+  });
+});
+
+describe("generated JSON schemas", () => {
+  it.each(Object.entries(buildJsonSchemas()))(
+    "%s is up to date (run pnpm gen:schemas)",
+    (name, schema) => {
+      const committed = readFileSync(join(schemasDir, name), "utf8");
+      expect(committed).toBe(serializeJsonSchema(schema));
+    },
+  );
+
+  it("uses the ModoValle/data ids", () => {
+    const schemas = buildJsonSchemas();
+    expect(schemas["tariff.schema.json"].$id).toBe(
+      "https://raw.githubusercontent.com/ModoValle/data/main/schemas/tariff.schema.json",
+    );
+    expect(schemas["retailer.schema.json"].$id).toBe(
+      "https://raw.githubusercontent.com/ModoValle/data/main/schemas/retailer.schema.json",
+    );
+  });
+});

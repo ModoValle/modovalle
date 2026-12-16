@@ -1,0 +1,80 @@
+// Fictional example data for tests only. Not real retailers or tariffs.
+import type { Retailer, Tariff } from "./index.js";
+
+export const exampleRetailer: Retailer = {
+  id: "example-energia",
+  name: "Example Energía (fictional)",
+  tax_id: null,
+  status: "active",
+  scope: ["P", "SB", "GC: TG"],
+  census_entries: [
+    { code: "R2-999", status: "active", registered_at: "2020-01-01", deregistered_at: null },
+  ],
+  census_website: "www.example.com",
+  website: "https://example.com/",
+  sells_to_households: "yes",
+  unclear_reason: null,
+  prices_url: "https://example.com/tarifas",
+  prices_format: "html",
+  prices_include_taxes: false,
+  evidence: [
+    {
+      url: "https://example.com/tarifas",
+      checked_at: "2026-12-16T10:00:00+01:00",
+      note: "segments: example",
+    },
+  ],
+  conditions: null,
+  checked_at: "2026-12-16T10:00:00+01:00",
+  requests: 3,
+  segments: ["households"],
+  membership_required: null,
+  service_area: null,
+  accepting_new_customers: true,
+};
+
+export const exampleTariff: Tariff = {
+  id: "example-energia-tres-periodos",
+  retailer_id: "example-energia",
+  name: "Example three-period tariff (fictional)",
+  url: "https://example.com/tarifas/tres",
+  access_tariff: "2.0TD",
+  checked_at: "2026-12-16T10:00:00+01:00",
+  evidence: [
+    {
+      url: "https://example.com/tarifas/tres",
+      checked_at: "2026-12-16T10:00:00+01:00",
+      note: "example evidence",
+      relation: null,
+      prices_format: "html",
+    },
+  ],
+  pricing_type: "fixed",
+  indexed: null,
+  prices_include_taxes: false,
+  prices_tax_territory: null,
+  energy_periods: 3,
+  energy_price_eur_kwh: { p1: 0.2, p2: 0.15, p3: 0.1 },
+  power_price_eur_kw_day: { p1: 0.1, p2: 0.04 },
+  prices_ex_tax: null,
+  power_pass_through: false,
+  fixed_fees: [{ name: "Example service fee", amount: 1.5, unit: "eur_month", optional: true }],
+  intro_offer: { months: 12, discount_percent: 10, applies_to: "energy" },
+  discounts: [
+    {
+      applies_to: "energy",
+      percent: 5,
+      eur_amount: null,
+      months: null,
+      condition: "direct_debit",
+      note: "example",
+    },
+  ],
+  permanence_months: null,
+  exit_penalty: null,
+  surplus: { mode: "simplified", price: { type: "fixed", value: 0.05 }, cap: "energy_term" },
+  virtual_battery: null,
+  conditions: { membership_required: null, accepting_new_customers: null, service_area: null },
+  valid_from: "2026-12-01",
+  valid_to: null,
+};
