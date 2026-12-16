@@ -16,6 +16,7 @@ if (!exists) {
   const placeholder: DataBundle = {
     source: { repo: "ModoValle/data", ref: "main", commit: null, commit_date: null },
     retailers: [],
+    schemas: [],
   };
   await mkdir(dirname(BUNDLE_PATH), { recursive: true });
   await writeFile(BUNDLE_PATH, JSON.stringify(placeholder));

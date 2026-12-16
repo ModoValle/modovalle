@@ -1,0 +1,147 @@
+/**
+ * Renders llms.txt at build time from the data bundle.
+ *
+ * The Schemas section lists the JSON Schema files found in schemas/ of the
+ * bundled ModoValle/data commit, and the retailer counts and data commit come
+ * from the same bundle, so the file never claims something the data does not
+ * contain. Nothing is fetched at request time.
+ */
+import {
+  DEFAULT_LIMIT,
+  MAX_LIMIT,
+  RETAILER_STATUS,
+  SELLS_TO_HOUSEHOLDS,
+} from "../../../mcp/src/tools.js";
+
+export const MCP_PUBLIC_URL = "https://mcp.modovalle.app";
+export const SITE_URL = "https://modovalle.app";
+
+export interface LlmsBundle {
+  source: { repo: string; ref: string; commit: string | null; commit_date: string | null };
+  retailers: { file: string; record: Record<string, unknown> }[];
+  schemas?: { file: string; title: string | null }[];
+}
+
+function count(records: Record<string, unknown>[], status: string): number {
+  return records.filter((r) => r.status === status).length;
+}
+
+function dataCommitLine(bundle: LlmsBundle): string | null {
+  const { repo, commit, commit_date } = bundle.source;
+  if (commit === null) return null;
+  const date = commit_date === null ? "" : ", " + commit_date.slice(0, 10);
+  return (
+    "[" + commit.slice(0, 7) + "](https://github.com/" + repo + "/commit/" + commit + ")" + date
+  );
+}
+
+export function renderSchemasSection(bundle: LlmsBundle): string {
+  const { repo, ref, commit } = bundle.source;
+  const pinned = commit ?? ref;
+  const schemas = [...(bundle.schemas ?? [])].sort((a, b) => a.file.localeCompare(b.file, "en"));
+  if (schemas.length === 0) {
+    return [
+      "## Schemas",
+      "",
+      "- No JSON Schema files are published in `schemas/` of [" +
+        repo +
+        "](https://github.com/" +
+        repo +
+        "/tree/" +
+        pinned +
+        ") at the bundled data commit.",
+    ].join("\n");
+  }
+  const lines = [
+    "## Schemas",
+    "",
+    "- JSON Schemas in `schemas/` of [" +
+      repo +
+      "](https://github.com/" +
+      repo +
+      "/tree/" +
+      pinned +
+      "/schemas), linked at the bundled data commit:",
+  ];
+  for (const schema of schemas) {
+    const url = "https://github.com/" + repo + "/blob/" + pinned + "/schemas/" + schema.file;
+    const title = schema.title === null ? "" : ": " + schema.title;
+    lines.push("  - [" + schema.file + "](" + url + ")" + title);
+  }
+  return lines.join("\n");
+}
+
+export function renderLlmsTxt(bundle: LlmsBundle): string {
+  const records = bundle.retailers.map((r) => r.record);
+  const total = records.length;
+  const active = count(records, "active");
+  const deregistered = count(records, "deregistered");
+  const commitLine = dataCommitLine(bundle);
+  const sells = SELLS_TO_HOUSEHOLDS.map((v) => "`" + v + "`").join(", ");
+  const statuses = RETAILER_STATUS.map((v) => "`" + v + "`").join(", ");
+
+  const dataLines = [
+    "## Retailer data",
+    "",
+    "- modovalle collects data on Spanish household electricity retailers, from the public CNMC census and each retailer's own website.",
+    "- It is free.",
+  ];
+  if (total > 0) {
+    dataLines.push(
+      "- The bundled snapshot contains " +
+        total +
+        " retailer records: " +
+        active +
+        " active and " +
+        deregistered +
+        " deregistered" +
+        (commitLine === null ? "" : ", from data commit " + commitLine) +
+        ".",
+    );
+  }
+  dataLines.push(
+    "- The website and the MCP server are rebuilt from the latest ModoValle/data main whenever the data changes, and at least once a day.",
+  );
+
+  return [
+    "# modovalle",
+    "",
+    "> modovalle is a free project that collects data on Spanish household electricity retailers, MCP first. Its data is open under CC BY 4.0.",
+    "",
+    "The site is available in Spanish at " + SITE_URL + "/ and in English at " + SITE_URL + "/en/.",
+    "",
+    ...dataLines,
+    "",
+    "## Contribute",
+    "",
+    "- [ModoValle/data](https://github.com/ModoValle/data): open data on electricity retailers and household tariffs, licensed under CC BY 4.0.",
+    "- [Issues in ModoValle/data](https://github.com/ModoValle/data/issues): report a wrong, outdated or missing value.",
+    "- [Pull requests in ModoValle/data](https://github.com/ModoValle/data/pulls): propose a correction with a link to the source.",
+    "",
+    renderSchemasSection(bundle),
+    "",
+    "## MCP",
+    "",
+    "- MCP server: " + MCP_PUBLIC_URL,
+    "- Transport: Streamable HTTP. No authentication. Read-only.",
+    "- The server answers from a snapshot of ModoValle/data main bundled at deploy time. `dataset_info` returns the bundled commit (`data_commit`), its date (`data_date`) and its GitHub URL (`data_commit_url`).",
+    "- Tools:",
+    "  - `search_retailers`: search retailers by name or tax id (NIF/CIF), case- and accent-insensitive. Optional `query`; omit it to list retailers matching only the filters. Optional filters: `sells_to_households` (" +
+      sells +
+      ") and `status` (" +
+      statuses +
+      "). Optional `limit` (default " +
+      DEFAULT_LIMIT +
+      ", max " +
+      MAX_LIMIT +
+      ") and `offset` (default 0).",
+    "  - `get_retailer`: the full published record of one retailer, by `id` (a tax id is also accepted).",
+    "  - `dataset_info`: retailer counts by status and by `sells_to_households`, the data commit and its date, the CC BY 4.0 licence and the disclaimer.",
+    "- Every retailer in a response includes `source_url` (its file in ModoValle/data on GitHub, at the bundled commit), `evidence_urls` and `checked_at`. Unknown values are null.",
+    "",
+    "## Disclaimer",
+    "",
+    "Data is provided for information only. Always check the current price with the retailer before signing a contract.",
+    "",
+  ].join("\n");
+}
