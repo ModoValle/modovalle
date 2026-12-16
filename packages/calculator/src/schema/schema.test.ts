@@ -115,6 +115,8 @@ describe("deregistered retailers", () => {
 });
 
 describe("Tariff schema", () => {
+  const ok = (t: unknown) => Tariff.safeParse(t).success;
+
   it("accepts the fictional example tariff", () => {
     const r = Tariff.safeParse(exampleTariff);
     expect(r.error?.issues).toBeUndefined();
@@ -122,63 +124,138 @@ describe("Tariff schema", () => {
 
   it("rejects 0 as a price (unknown is null, never 0)", () => {
     const bad = { ...exampleTariff, energy_price_eur_kwh: { p1: 0, p2: 0.15, p3: 0.1 } };
-    expect(Tariff.safeParse(bad).success).toBe(false);
+    expect(ok(bad)).toBe(false);
   });
 
-  it("requires p2/p3 to be null for single-period tariffs", () => {
-    expect(Tariff.safeParse({ ...exampleTariff, energy_periods: 1 }).success).toBe(false);
+  it("requires p2/p3 to be null for a single energy price", () => {
     const single = {
       ...exampleTariff,
-      energy_periods: 1,
+      pricing_type: "fixed",
+      energy_periods: "single",
       energy_price_eur_kwh: { p1: 0.15, p2: null, p3: null },
+      taxes: { ...exampleTariff.taxes, ex_tax: null },
     };
-    expect(Tariff.safeParse(single).success).toBe(true);
+    expect(ok(single)).toBe(true);
+    expect(ok({ ...single, energy_price_eur_kwh: { p1: 0.15, p2: 0.1, p3: null } })).toBe(false);
+    expect(ok({ ...single, energy_periods: 1 })).toBe(false);
+  });
+
+  it("accepts time_of_use and rejects it with a single energy price", () => {
+    expect(ok({ ...exampleTariff, pricing_type: "time_of_use" })).toBe(true);
+    expect(
+      ok({
+        ...exampleTariff,
+        energy_periods: "single",
+        energy_price_eur_kwh: { p1: 0.2, p2: null, p3: null },
+        taxes: { ...exampleTariff.taxes, ex_tax: null },
+      }),
+    ).toBe(false);
+  });
+
+  it("keeps the power price unit as published", () => {
+    for (const unit of ["eur_kw_day", "eur_kw_month", "eur_kw_year", null]) {
+      expect(ok({ ...exampleTariff, power_price: { ...exampleTariff.power_price, unit } })).toBe(
+        true,
+      );
+    }
+    expect(
+      ok({ ...exampleTariff, power_price: { ...exampleTariff.power_price, unit: "eur_kw" } }),
+    ).toBe(false);
   });
 
   it("requires null power prices when power is passed through at cost", () => {
-    expect(Tariff.safeParse({ ...exampleTariff, power_pass_through: true }).success).toBe(false);
+    expect(ok({ ...exampleTariff, power_pass_through: true })).toBe(false);
     const passThrough = {
       ...exampleTariff,
       power_pass_through: true,
-      power_price_eur_kw_day: { p1: null, p2: null },
+      power_price: { unit: null, p1: null, p2: null },
     };
-    expect(Tariff.safeParse(passThrough).success).toBe(true);
+    expect(ok(passThrough)).toBe(true);
   });
 
   it("ties the indexed block to pricing_type", () => {
-    expect(Tariff.safeParse({ ...exampleTariff, pricing_type: "indexed" }).success).toBe(false);
+    expect(ok({ ...exampleTariff, pricing_type: "indexed" })).toBe(false);
     const indexed = {
       ...exampleTariff,
       pricing_type: "indexed",
-      indexed: {
-        index: "OMIE",
-        margin_eur_kwh: 0.01,
-        management_fee: null,
-        formula_text: "OMIE + margin",
-      },
+      indexed: { index: "OMIE", margin_eur_kwh: 0.01, formula_text: "OMIE + margin" },
     };
-    expect(Tariff.safeParse(indexed).success).toBe(true);
+    expect(ok(indexed)).toBe(true);
   });
 
-  it("requires exactly one of percent or eur_amount in a discount", () => {
-    const discount = {
-      applies_to: "energy",
-      percent: 5,
-      eur_amount: 2,
-      months: null,
-      condition: null,
-      note: null,
+  it("ties the flat_fee block to pricing_type flat_fee", () => {
+    expect(ok({ ...exampleTariff, pricing_type: "flat_fee" })).toBe(false);
+    const flat = {
+      ...exampleTariff,
+      pricing_type: "flat_fee",
+      flat_fee: { monthly_fee: null, includes_taxes: false, included: "fixed_fee: personalised" },
     };
-    expect(Tariff.safeParse({ ...exampleTariff, discounts: [discount] }).success).toBe(false);
+    expect(ok(flat)).toBe(true);
+    expect(ok({ ...exampleTariff, flat_fee: flat.flat_fee })).toBe(false);
   });
 
-  it("requires virtual_battery when surplus mode is virtual_battery", () => {
-    const vb = { ...exampleTariff, surplus: { mode: "virtual_battery", price: null, cap: null } };
-    expect(Tariff.safeParse(vb).success).toBe(false);
+  it("requires ex_tax and rates_version when ex_tax is derived", () => {
+    const taxes = exampleTariff.taxes;
+    expect(ok({ ...exampleTariff, taxes: { ...taxes, derived: true } })).toBe(false);
+    expect(
+      ok({ ...exampleTariff, taxes: { ...taxes, derived: true, rates_version: "2026-06" } }),
+    ).toBe(true);
+    expect(ok({ ...exampleTariff, taxes: { ...taxes, rates_version: "2026-06" } })).toBe(false);
   });
 
-  it("rejects unknown fields", () => {
-    expect(Tariff.safeParse({ ...exampleTariff, territories: ["P"] }).success).toBe(false);
+  it("accepts status active, discontinued and unknown only", () => {
+    for (const status of ["active", "discontinued", "unknown"]) {
+      expect(ok({ ...exampleTariff, status })).toBe(true);
+    }
+    expect(ok({ ...exampleTariff, status: "retired" })).toBe(false);
+  });
+
+  it("allows unusual_reason only when unusual is true", () => {
+    expect(ok({ ...exampleTariff, unusual_reason: "reason" })).toBe(false);
+    expect(ok({ ...exampleTariff, unusual: true, unusual_reason: "reason" })).toBe(true);
+  });
+
+  it("validates extras modes", () => {
+    const extra = exampleTariff.extras[0]!;
+    expect(
+      ok({
+        ...exampleTariff,
+        extras: [{ ...extra, mode: "restricted_to_tariffs", restricted_to_tariffs: null }],
+      }),
+    ).toBe(false);
+    expect(
+      ok({
+        ...exampleTariff,
+        extras: [{ ...extra, mode: "restricted_to_tariffs", restricted_to_tariffs: ["Other"] }],
+      }),
+    ).toBe(true);
+    expect(ok({ ...exampleTariff, extras: [{ ...extra, restricted_to_tariffs: ["Other"] }] })).toBe(
+      false,
+    );
+  });
+
+  it("keeps surplus type not_published without a price", () => {
+    const s = exampleTariff.surplus_compensation;
+    expect(
+      ok({
+        ...exampleTariff,
+        surplus_compensation: { ...s, offered: null, type: "not_published", price: null },
+      }),
+    ).toBe(true);
+    expect(ok({ ...exampleTariff, surplus_compensation: { ...s, type: "not_published" } })).toBe(
+      false,
+    );
+  });
+
+  it("rejects duplicate not_published pointers and non-pointer strings", () => {
+    expect(ok({ ...exampleTariff, not_published: ["/valid_from", "/valid_from"] })).toBe(false);
+    expect(ok({ ...exampleTariff, not_published: ["valid_from"] })).toBe(false);
+    expect(ok({ ...exampleTariff, not_published: ["/valid_from"] })).toBe(true);
+  });
+
+  it("rejects unknown fields, including sells_gas", () => {
+    expect(ok({ ...exampleTariff, territories: ["P"] })).toBe(false);
+    expect(ok({ ...exampleTariff, sells_gas: true })).toBe(false);
   });
 });
 
@@ -223,14 +300,17 @@ describe("evidence entries", () => {
     ).toBe(false);
   });
 
-  it("tariff evidence rejects the removed fecha field and requires checked_at", () => {
+  it("tariff evidence rejects unknown fields and accepts a null checked_at", () => {
     const base = exampleTariff.evidence[0];
     expect(
       Tariff.safeParse({ ...exampleTariff, evidence: [{ ...base, fecha: "2026-12-16" }] }).success,
     ).toBe(false);
-    const noDate = { ...base, checked_at: undefined };
-    delete (noDate as { checked_at?: unknown }).checked_at;
-    expect(Tariff.safeParse({ ...exampleTariff, evidence: [noDate] }).success).toBe(false);
+    expect(
+      Tariff.safeParse({ ...exampleTariff, evidence: [{ ...base, checked_at: null }] }).success,
+    ).toBe(true);
+    expect(
+      Tariff.safeParse({ ...exampleTariff, evidence: [{ ...base, fields: ["energy"] }] }).success,
+    ).toBe(false);
   });
 });
 
