@@ -21,7 +21,14 @@ The site is available in Spanish at / and in English at /en/.
 
 ## MCP
 
-- MCP server: Coming soon (no URL yet).
+- MCP server: https://mcp.modovalle.app/mcp
+- Transport: Streamable HTTP. No authentication. Read-only.
+- The server answers from a snapshot of ModoValle/data main bundled at deploy time. `dataset_info` returns the bundled commit (`data_commit`) and its date (`data_date`).
+- Tools:
+  - `search_retailers`: search retailers by name or tax id (NIF/CIF), case- and accent-insensitive. Optional filters: `sells_to_households` (`yes`, `no_public_prices`, `no`, `unclear`) and `status` (`active`, `deregistered`). Optional `limit` (default 20, max 100) and `offset`.
+  - `get_retailer`: the full published record of one retailer, by `id` (a tax id is also accepted).
+  - `dataset_info`: retailer counts by status, the data commit and its date, the CC BY 4.0 licence and the disclaimer.
+- Every retailer in a response includes `source_url` (its file in ModoValle/data on GitHub), `evidence_urls` and `checked_at`. Unknown values are null.
 
 ## Disclaimer
 

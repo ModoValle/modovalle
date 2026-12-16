@@ -1,0 +1,102 @@
+/**
+ * Stateless Streamable HTTP endpoint for the MCP server.
+ *
+ * Each request gets a fresh server and transport (no sessions). The dataset is
+ * loaded from the bundle compiled into this module, once per instance.
+ */
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { Readable } from "node:stream";
+
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+
+import { createServer } from "./server.js";
+
+const CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers":
+    "Content-Type, Accept, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID",
+  "Access-Control-Expose-Headers": "Mcp-Session-Id, Mcp-Protocol-Version",
+};
+
+async function readBody(req: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req as AsyncIterable<Buffer | string>) {
+    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+/** Converts a Node request into a Web Request. */
+export async function toWebRequest(req: IncomingMessage): Promise<Request> {
+  const host = req.headers.host ?? "localhost";
+  const proto = (req.headers["x-forwarded-proto"] as string | undefined) ?? "http";
+  const url = new URL(req.url ?? "/mcp", `${proto}://${host}`);
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(req.headers)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) for (const v of value) headers.append(key, v);
+    else headers.set(key, value);
+  }
+  const method = req.method ?? "GET";
+  const init: RequestInit = { method, headers };
+  if (method !== "GET" && method !== "HEAD") {
+    // Vercel parses JSON bodies into req.body before the handler runs.
+    const parsed = (req as IncomingMessage & { body?: unknown }).body;
+    if (parsed !== undefined) {
+      init.body =
+        typeof parsed === "string" || Buffer.isBuffer(parsed) ? parsed : JSON.stringify(parsed);
+    } else {
+      const body = await readBody(req);
+      if (body.length > 0) init.body = body;
+    }
+  }
+  return new Request(url, init);
+}
+
+/** Handles one MCP request given as a Web Request. */
+export async function handleMcpRequest(request: Request): Promise<Response> {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+  const server = createServer();
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    enableJsonResponse: true,
+  });
+  await server.connect(transport);
+  const response = await transport.handleRequest(request);
+  const headers = new Headers(response.headers);
+  for (const [k, v] of Object.entries(CORS_HEADERS)) headers.set(k, v);
+  return new Response(response.body, { status: response.status, headers });
+}
+
+function sendWebResponse(res: ServerResponse, response: Response): void {
+  res.statusCode = response.status;
+  response.headers.forEach((value, key) => res.setHeader(key, value));
+  if (response.body === null) {
+    res.end();
+    return;
+  }
+  Readable.fromWeb(response.body).pipe(res);
+}
+
+/** Node.js (req, res) handler, used by the Vercel function and the local server. */
+export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  try {
+    const response = await handleMcpRequest(await toWebRequest(req));
+    sendWebResponse(res, response);
+  } catch (error) {
+    console.error("[modovalle-mcp] request failed", error);
+    if (!res.headersSent) {
+      res.statusCode = 500;
+      res.setHeader("Content-Type", "application/json");
+    }
+    res.end(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        error: { code: -32603, message: "Internal server error" },
+        id: null,
+      }),
+    );
+  }
+}

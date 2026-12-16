@@ -166,8 +166,56 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
-.status {
+/* MCP URL and copy button */
+.mcp-endpoint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.mcp-url {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.copy-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--muted);
+  cursor: pointer;
+}
+
+.copy-button:hover,
+.copy-button:focus-visible {
+  color: var(--fg);
+}
+
+.copy-button[hidden] {
+  display: none;
+}
+
+.copy-button .icon-check,
+.copy-button.is-copied .icon-copy {
+  display: none;
+}
+
+.copy-button.is-copied .icon-check {
+  display: block;
+  color: var(--fg);
+}
+
+@media (max-width: 30rem) {
+  .mcp-endpoint {
+    white-space: normal;
+  }
 }
 
 /* Footer */

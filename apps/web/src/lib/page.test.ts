@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { LOCALES, STRINGS } from "./i18n.js";
-import { dataSentence, renderPage } from "./page.js";
+import { MCP_URL, dataSentence, renderPage } from "./page.js";
 import {
   countReviewed,
   normaliseRetailer,
@@ -89,10 +89,12 @@ describe("renderPage", () => {
       expect(html).toContain('href="https://github.com/ModoValle/data"');
       expect(html).toContain('href="https://github.com/ModoValle/data/issues"');
       expect(html).toContain('href="https://github.com/ModoValle/data/pulls"');
-      expect(html).toContain(`${t.mcpLine} <span class="status">${t.comingSoon}</span>`);
+      expect(html).toContain(t.mcpLine);
+      expect(html).toContain(`<code class="mcp-url">${MCP_URL}</code>`);
+      expect(html).toContain(`aria-label="${t.copyMcpUrl}"`);
+      expect(html).not.toMatch(/Próximamente|Coming soon/);
     }
-    expect(renderPage("es", empty)).toContain("Próximamente");
-    expect(renderPage("en", empty)).toContain("Coming soon");
+    expect(MCP_URL).toBe("https://mcp.modovalle.app/mcp");
   });
 
   it("puts the licence, the daily update and the disclaimer in the footer", () => {
@@ -108,6 +110,12 @@ describe("renderPage", () => {
     );
     for (const html of [es, en]) {
       expect(html).toContain('href="https://creativecommons.org/licenses/by/4.0/"');
+    }
+  });
+
+  it("links llms.txt in the footer", () => {
+    for (const locale of LOCALES) {
+      expect(renderPage(locale, empty)).toContain('<a href="/llms.txt">llms.txt</a>');
     }
   });
 
