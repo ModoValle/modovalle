@@ -1,0 +1,123 @@
+import { z } from "zod";
+
+import { AcceptingNewCustomers, DateTime, IsoDate, MembershipRequired, Slug } from "./common.js";
+
+/**
+ * Legend of the CNMC census scope codes ("Ámbito actuación").
+ * Codes are stored raw, exactly as the census writes them.
+ */
+export const SCOPE_CODES_DESCRIPTION = [
+  "CNMC census scope codes ('Ámbito actuación'), kept raw exactly as the census writes them.",
+  "N: Nacional (all of Spain).",
+  "P: Peninsular.",
+  "p: lowercase 'P' as written in the census (taken as Peninsular).",
+  "INT FR: Intercambio con Francia.",
+  "INTER AND: unknown (probably Intercambio con Andorra).",
+  "SB: Baleares.",
+  "GC: Gran Canaria.",
+  "TG: Tenerife.",
+  "FL: Fuerteventura-Lanzarote.",
+  "PA: La Palma.",
+  "HI: El Hierro.",
+  "CE: Ceuta.",
+  "ML: Melilla.",
+  "V, AR, AL, AN, CAT, CG, ME, T: unknown regional or province codes (no legend found).",
+  "Free text (e.g. 'CAMPRODON LLANARS (GE)': local area Camprodon / Llanars, Girona) is kept raw.",
+  "Malformed values (e.g. 'GC: TG', 'SB: TG', 'PA: HI', 'SB: CE', colon instead of '; ') are kept raw.",
+  "N, P and INT FR come from the census page legend; the island/system codes are our reading of the usual non-peninsular electricity systems.",
+].join(" ");
+
+const CensusStatus = z.enum(["active", "deregistered"]);
+
+export const RetailerEvidence = z.looseObject({
+  url: z.url().nullable().optional().describe("Source URL; null when the evidence has no URL."),
+  checked_at: DateTime.optional(),
+  note: z.string().optional(),
+});
+
+export const CensusEntry = z.looseObject({
+  code: z.string().regex(/^R2-[0-9]+$/),
+  status: CensusStatus,
+  registered_at: IsoDate.nullable().optional(),
+  deregistered_at: IsoDate.nullable().optional(),
+});
+
+export const SellsToHouseholds = z.enum(["yes", "no", "unclear", "no_public_prices"]);
+export const UnclearReason = z
+  .enum(["website_down", "no_website", "launching", "not_stated"])
+  .nullable()
+  .describe("Only when sells_to_households is unclear; null otherwise.");
+
+/** Retailer schema, ported from El Chispas's pass 1 draft. */
+export const Retailer = z
+  .looseObject({
+    $schema: z.string().optional(),
+    id: Slug.describe("Stable slug of the commercial name; never changes."),
+    name: z.string(),
+    tax_id: z.string().nullable().optional(),
+    status: CensusStatus.optional(),
+    scope: z.array(z.string()).optional().describe(SCOPE_CODES_DESCRIPTION),
+    census_entries: z.array(CensusEntry).min(1),
+    census_website: z
+      .union([z.string(), z.array(z.string()), z.null()])
+      .optional()
+      .describe("Raw value from the census, even if not a URL."),
+    website: z.url().nullable().optional().describe("Real website after redirects."),
+    sells_to_households: SellsToHouseholds,
+    unclear_reason: UnclearReason,
+    prices_url: z.url().nullable().optional(),
+    prices_format: z
+      .string()
+      .nullable()
+      .optional()
+      .describe("html, pdf, image, simulator, none..."),
+    prices_include_taxes: z
+      .union([
+        z.literal(true),
+        z.literal(false),
+        z.literal("selectable"),
+        z.literal("both"),
+        z.literal("unknown"),
+        z.null(),
+      ])
+      .optional(),
+    evidence_url: z.url().nullable().optional(),
+    evidence: z.array(RetailerEvidence).optional(),
+    conditions: z.string().nullable().optional(),
+    checked_at: DateTime,
+    requests: z.int().min(0).optional(),
+    segments: z
+      .array(z.enum(["households", "businesses", "communities"]))
+      .describe(
+        "Customer types the retailer sells to according to its own website; [] if unknown. Items are unique.",
+      ),
+    membership_required: MembershipRequired,
+    service_area: z
+      .array(z.string())
+      .nullable()
+      .describe(
+        "Real service area from the website: null if it sells across all of Spain or unknown; otherwise municipalities/provinces exactly as the website states. When null, consumers fall back to scope.",
+      ),
+    accepting_new_customers: AcceptingNewCustomers,
+  })
+  .superRefine((r, ctx) => {
+    if (r.sells_to_households === "unclear" && r.unclear_reason === null) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["unclear_reason"],
+        message: "unclear_reason is required when sells_to_households is unclear",
+      });
+    }
+    if (r.sells_to_households !== "unclear" && r.unclear_reason !== null) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["unclear_reason"],
+        message: "unclear_reason must be null unless sells_to_households is unclear",
+      });
+    }
+    if (new Set(r.segments).size !== r.segments.length) {
+      ctx.addIssue({ code: "custom", path: ["segments"], message: "segments must be unique" });
+    }
+  });
+
+export type Retailer = z.infer<typeof Retailer>;
