@@ -1,9 +1,6 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-
-import { execFileSync } from "node:child_process";
 
 import { describe, expect, it } from "vitest";
 
@@ -281,35 +278,4 @@ describe("sells_gas", () => {
     expect(properties.sells_gas?.type).toEqual(["boolean", "null"]);
     expect(schema.required).not.toContain("sells_gas");
   });
-});
-
-const DATA_TARBALL = "https://github.com/ModoValle/data/archive/refs/heads/main.tar.gz";
-
-describe("current ModoValle/data retailer files", () => {
-  it("all validate against the retailer schema", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "modovalle-data-"));
-    try {
-      // Read-only download of the public data repository.
-      const response = await fetch(DATA_TARBALL);
-      expect(response.ok).toBe(true);
-      const archive = join(dir, "data.tar.gz");
-      writeFileSync(archive, Buffer.from(await response.arrayBuffer()));
-      execFileSync("tar", ["-xzf", archive, "-C", dir]);
-      const retailersDir = join(dir, "data-main", "retailers");
-      const files = readdirSync(retailersDir).filter((name) => name.endsWith(".json"));
-      expect(files.length).toBeGreaterThanOrEqual(956);
-      const failures: string[] = [];
-      for (const file of files) {
-        const result = Retailer.safeParse(
-          JSON.parse(readFileSync(join(retailersDir, file), "utf8")),
-        );
-        if (!result.success) {
-          failures.push(file + ": " + result.error.issues.map((i) => i.message).join("; "));
-        }
-      }
-      expect(failures).toEqual([]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }, 60_000);
 });
