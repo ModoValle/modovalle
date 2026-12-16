@@ -17,6 +17,7 @@ import {
   normaliseText,
   type Dataset,
   type IndexedRetailer,
+  type IndexedTariff,
 } from "./dataset.js";
 
 export const DEFAULT_LIMIT = 20;
@@ -169,6 +170,7 @@ export function getRetailer(args: { id: string }, ds: Dataset = getDataset()) {
   return {
     found: true as const,
     retailer: found.record,
+    tariffs: (ds.tariffsByRetailer.get(found.id) ?? []).map(tariffSummary),
     ...sourceOf(found),
     ...datasetRef(ds),
     license: LICENSE,
@@ -200,12 +202,170 @@ export function datasetInfo(ds: Dataset = getDataset()) {
       ds.retailers.map((r) => r.sells_to_households),
       SELLS_TO_HOUSEHOLDS,
     ),
+    tariffs: ds.tariffs.length,
+    tariffs_by_pricing_type: countBy(
+      ds.tariffs.map((t) => t.pricing_type),
+      PRICING_TYPES,
+    ),
     ...datasetRef(ds),
     source_url: ds.data_commit_url ?? DATA_REPO_URL,
     data_repo_url: DATA_REPO_URL,
     license: LICENSE,
     license_url: LICENSE_URL,
     attribution: "Modo Valle",
+    disclaimer: DISCLAIMER,
+  };
+}
+
+export const PRICING_TYPES = ["fixed", "time_of_use", "indexed", "flat_fee"] as const;
+export const TARIFF_STATUS = ["active", "discontinued", "unknown"] as const;
+
+export const searchTariffsInput = {
+  retailer_id: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "Only tariffs of this retailer. Retailer id (slug), exactly as returned by search_retailers, e.g. 'octopus-energy'.",
+    ),
+  pricing_type: z
+    .enum(PRICING_TYPES)
+    .optional()
+    .describe(
+      "Filter by pricing type: 'fixed' (one energy price all day), 'time_of_use' (energy price depends on the time or period), 'indexed' (follows a market index such as PVPC or OMIE plus a margin), 'flat_fee' (fixed monthly amount for an energy allowance). Tariffs whose pricing_type is null (not published) only appear when this filter is omitted.",
+    ),
+  status: z
+    .enum(TARIFF_STATUS)
+    .optional()
+    .describe(
+      "Filter by tariff status: 'active' (currently offered), 'discontinued' (no longer offered) or 'unknown' (the source does not say). Omit for all.",
+    ),
+  unusual: z
+    .boolean()
+    .optional()
+    .describe(
+      "Filter by the unusual flag: true for tariffs marked as unusual (special conditions, see unusual_reason), false for the others. Omit for all.",
+    ),
+  limit: z
+    .int()
+    .min(1)
+    .max(MAX_LIMIT)
+    .optional()
+    .describe(`Maximum number of results to return (1-${MAX_LIMIT}). Default ${DEFAULT_LIMIT}.`),
+  offset: z
+    .int()
+    .min(0)
+    .optional()
+    .describe("Number of matching results to skip, for paging. Default 0."),
+};
+
+export type SearchTariffsArgs = {
+  retailer_id?: string | undefined;
+  pricing_type?: (typeof PRICING_TYPES)[number] | undefined;
+  status?: (typeof TARIFF_STATUS)[number] | undefined;
+  unusual?: boolean | undefined;
+  limit?: number | undefined;
+  offset?: number | undefined;
+};
+
+export const getTariffInput = {
+  retailer_id: z
+    .string()
+    .trim()
+    .min(1)
+    .describe("Retailer id (slug), as returned by search_tariffs or get_retailer."),
+  tariff_id: z
+    .string()
+    .trim()
+    .min(1)
+    .describe("Tariff id (slug), as returned by search_tariffs or in get_retailer tariffs."),
+};
+
+function tariffSummary(t: IndexedTariff) {
+  return {
+    tariff_id: t.tariff_id,
+    name: t.record.name ?? null,
+    pricing_type: t.pricing_type,
+  };
+}
+
+export function searchTariffs(args: SearchTariffsArgs, ds: Dataset = getDataset()) {
+  const limit = args.limit ?? DEFAULT_LIMIT;
+  const offset = args.offset ?? 0;
+  const retailerId = args.retailer_id?.trim().toLowerCase();
+  const matches = ds.tariffs.filter((t) => {
+    if (retailerId !== undefined && t.retailer_id.toLowerCase() !== retailerId) return false;
+    if (args.pricing_type !== undefined && t.pricing_type !== args.pricing_type) return false;
+    if (args.status !== undefined && t.status !== args.status) return false;
+    if (args.unusual !== undefined && t.unusual !== args.unusual) return false;
+    return true;
+  });
+  const page = matches.slice(offset, offset + limit);
+  return {
+    filters: {
+      retailer_id: args.retailer_id ?? null,
+      pricing_type: args.pricing_type ?? null,
+      status: args.status ?? null,
+      unusual: args.unusual ?? null,
+    },
+    total_matches: matches.length,
+    offset,
+    limit,
+    results: page.map((t) => ({
+      retailer_id: t.retailer_id,
+      tariff_id: t.tariff_id,
+      name: t.record.name ?? null,
+      pricing_type: t.pricing_type,
+      status: t.status,
+      unusual: t.unusual,
+      energy_periods: t.record.energy_periods ?? null,
+      energy_price_eur_kwh: t.record.energy_price_eur_kwh ?? null,
+      energy_price_unit: t.record.energy_price_unit ?? null,
+      power_price: t.record.power_price ?? null,
+      prices_include_taxes:
+        typeof t.record.taxes === "object" && t.record.taxes !== null
+          ? ((t.record.taxes as Record<string, unknown>).prices_include_taxes ?? null)
+          : null,
+      url: t.record.url ?? null,
+      source_url: t.source_url,
+      checked_at: t.record.checked_at ?? null,
+    })),
+    ...datasetRef(ds),
+    license: LICENSE,
+    license_url: LICENSE_URL,
+    disclaimer: DISCLAIMER,
+  };
+}
+
+export function getTariff(
+  args: { retailer_id: string; tariff_id: string },
+  ds: Dataset = getDataset(),
+) {
+  const retailerId = args.retailer_id.trim();
+  const tariffId = args.tariff_id.trim();
+  const list = ds.tariffsByRetailer.get(retailerId) ?? [];
+  const found =
+    list.find((t) => t.tariff_id === tariffId) ??
+    list.find((t) => t.tariff_id.toLowerCase() === tariffId.toLowerCase());
+  if (!found) {
+    return {
+      found: false as const,
+      retailer_id: retailerId,
+      tariff_id: tariffId,
+      message: `No tariff '${tariffId}' for retailer '${retailerId}'. Use search_tariffs to find tariff ids.`,
+      ...datasetRef(ds),
+    };
+  }
+  return {
+    found: true as const,
+    tariff: found.record,
+    source_url: found.source_url,
+    evidence: found.record.evidence ?? null,
+    checked_at: found.record.checked_at ?? null,
+    ...datasetRef(ds),
+    license: LICENSE,
+    license_url: LICENSE_URL,
     disclaimer: DISCLAIMER,
   };
 }

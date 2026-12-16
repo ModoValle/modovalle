@@ -17,6 +17,7 @@ if (!exists) {
     source: { repo: "ModoValle/data", ref: "main", commit: null, commit_date: null },
     retailers: [],
     schemas: [],
+    tariffs: [],
   };
   await mkdir(dirname(BUNDLE_PATH), { recursive: true });
   await writeFile(BUNDLE_PATH, JSON.stringify(placeholder));

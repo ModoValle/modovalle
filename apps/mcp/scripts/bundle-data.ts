@@ -4,7 +4,8 @@
  * Resolves the data commit (MODOVALLE_DATA_REF when set, otherwise the latest commit of
  * ModoValle/data main), downloads the repository at
  * exactly that commit, and writes one bundle with every retailer record plus the
- * commit SHA and its commit date, plus the list of JSON Schema files in `schemas/`.
+ * commit SHA and its commit date, plus the list of JSON Schema files in `schemas/` and every tariff file in
+ * `tariffs/<retailer_id>/<tariff_id>.json`.
  * The website count and the MCP server both read
  * this bundle, so a build always ships one consistent snapshot of the latest data.
  *
@@ -39,6 +40,13 @@ export interface BundledSchema {
   title: string | null;
 }
 
+export interface BundledTariff {
+  /** Path inside tariffs/, e.g. "iberdrola/plan-estable.json". */
+  file: string;
+  /** The record exactly as published. */
+  record: Record<string, unknown>;
+}
+
 export interface DataBundle {
   source: {
     repo: string;
@@ -51,6 +59,8 @@ export interface DataBundle {
   retailers: BundledRetailer[];
   /** JSON Schema files in schemas/ at the bundled commit. Empty when the folder is missing. */
   schemas: BundledSchema[];
+  /** Tariff files in tariffs/<retailer_id>/. Empty when the folder is missing. */
+  tariffs: BundledTariff[];
 }
 
 const headers = {
@@ -126,6 +136,40 @@ async function readRetailers(dir: string): Promise<BundledRetailer[]> {
   return retailers;
 }
 
+/**
+ * Reads every tariffs/<retailer_id>/<tariff_id>.json file. A missing folder gives an
+ * empty list. Files are sorted by path, so the bundle is deterministic.
+ */
+export async function readTariffs(dir: string): Promise<BundledTariff[]> {
+  let retailerDirs: string[];
+  try {
+    retailerDirs = (await readdir(join(dir, "tariffs"), { withFileTypes: true }))
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+      .sort();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+  const tariffs: BundledTariff[] = [];
+  for (const retailerDir of retailerDirs) {
+    const files = (await readdir(join(dir, "tariffs", retailerDir)))
+      .filter((f) => f.endsWith(".json") && !f.startsWith("."))
+      .sort();
+    for (const name of files) {
+      const file = `${retailerDir}/${name}`;
+      const parsed: unknown = JSON.parse(
+        await readFile(join(dir, "tariffs", retailerDir, name), "utf8"),
+      );
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        throw new Error(`tariffs/${file} is not a JSON object`);
+      }
+      tariffs.push({ file, record: parsed as Record<string, unknown> });
+    }
+  }
+  return tariffs;
+}
+
 /** Lists the JSON Schema files in schemas/. A missing folder gives an empty list. */
 export async function readSchemas(dir: string): Promise<BundledSchema[]> {
   let files: string[];
@@ -157,6 +201,7 @@ export async function readSchemas(dir: string): Promise<BundledSchema[]> {
 interface DownloadedData {
   retailers: BundledRetailer[];
   schemas: BundledSchema[];
+  tariffs: BundledTariff[];
 }
 
 async function downloadAtCommit(commit: string): Promise<DownloadedData> {
@@ -172,7 +217,11 @@ async function downloadAtCommit(commit: string): Promise<DownloadedData> {
     const root = entries.find((e) => e.isDirectory());
     if (!root) throw new Error("Downloaded archive has no root directory");
     const rootDir = join(tmp, root.name);
-    return { retailers: await readRetailers(rootDir), schemas: await readSchemas(rootDir) };
+    return {
+      retailers: await readRetailers(rootDir),
+      schemas: await readSchemas(rootDir),
+      tariffs: await readTariffs(rootDir),
+    };
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
@@ -200,6 +249,7 @@ export async function createBundle(): Promise<DataBundle> {
       source: { repo: DATA_REPO, ref: DATA_REF, ...info },
       retailers: await readRetailers(dir),
       schemas: await readSchemas(dir),
+      tariffs: await readTariffs(dir),
     };
   }
   const ref = dataRefFromEnv();
@@ -207,14 +257,15 @@ export async function createBundle(): Promise<DataBundle> {
   if (/^[0-9a-f]{40}$/.test(ref) && ref !== commit) {
     throw new Error(`Requested data commit ${ref} but GitHub returned ${commit}`);
   }
-  const { retailers, schemas } = await downloadAtCommit(commit);
+  const { retailers, schemas, tariffs } = await downloadAtCommit(commit);
   console.log(
-    `[modovalle] data: bundled ${retailers.length} retailer file(s) and ${schemas.length} schema file(s) from ${DATA_REPO}@${ref} ${commit} (${commit_date})`,
+    `[modovalle] data: bundled ${retailers.length} retailer file(s), ${schemas.length} schema file(s) and ${tariffs.length} tariff file(s) from ${DATA_REPO}@${ref} ${commit} (${commit_date})`,
   );
   return {
     source: { repo: DATA_REPO, ref: DATA_REF, commit, commit_date },
     retailers,
     schemas,
+    tariffs,
   };
 }
 
