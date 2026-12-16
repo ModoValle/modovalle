@@ -289,6 +289,46 @@ describe("Tariff schema", () => {
     expect(ok({ ...exampleTariff, not_published: ["/valid_from"] })).toBe(true);
   });
 
+  it("accepts unknown power units and rejects other units", () => {
+    for (const unit of [
+      "eur_kw_day",
+      "eur_kw_month",
+      "eur_kw_year",
+      "eur_kw_no_period",
+      "unknown",
+      null,
+    ]) {
+      const unusual = unit === "eur_kw_no_period";
+      expect(
+        ok({
+          ...exampleTariff,
+          power_price: { ...exampleTariff.power_price, unit },
+          unusual: unusual ? true : exampleTariff.unusual,
+          unusual_reason: unusual ? "no period" : exampleTariff.unusual_reason,
+        }),
+      ).toBe(true);
+    }
+    expect(
+      ok({
+        ...exampleTariff,
+        power_price: { ...exampleTariff.power_price, unit: "eur_kw_30_days" },
+      }),
+    ).toBe(false);
+  });
+
+  it("accepts energy_price_unit eur_kwh, unknown or null, and files without it", () => {
+    expect(ok(exampleTariff)).toBe(true);
+    for (const unit of ["eur_kwh", "unknown", null]) {
+      expect(ok({ ...exampleTariff, energy_price_unit: unit })).toBe(true);
+    }
+    expect(ok({ ...exampleTariff, energy_price_unit: "eur_kw" })).toBe(false);
+  });
+
+  it("accepts a null name when the retailer publishes no tariff name", () => {
+    expect(ok({ ...exampleTariff, name: null })).toBe(true);
+    expect(ok({ ...exampleTariff, name: 3 })).toBe(false);
+  });
+
   it("rejects unknown fields, including sells_gas", () => {
     expect(ok({ ...exampleTariff, territories: ["P"] })).toBe(false);
     expect(ok({ ...exampleTariff, sells_gas: true })).toBe(false);

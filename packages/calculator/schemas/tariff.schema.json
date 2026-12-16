@@ -18,7 +18,11 @@
       "description": "Stable slug, unique within the retailer."
     },
     "name": {
-      "type": "string"
+      "description": "Tariff name as published; null when the retailer publishes no tariff name.",
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "url": {
       "anyOf": [
@@ -137,7 +141,23 @@
         "p3"
       ],
       "additionalProperties": false,
-      "description": "EUR/kWh as published. P1 punta, P2 llano, P3 valle (or band 1/2/3 for own_bands). With a single price, only p1 is used and p2/p3 are null."
+      "description": "Energy prices as published, in the unit given by energy_price_unit (EUR/kWh unless energy_price_unit is unknown). P1 punta, P2 llano, P3 valle (or band 1/2/3 for own_bands). With a single price, only p1 is used and p2/p3 are null."
+    },
+    "energy_price_unit": {
+      "description": "Unit of energy_price_eur_kwh as published: eur_kwh, or unknown when printed with another unit (never converted; literal unit in price_notes). null or absent: unit not published. Optional so files written before this field stay valid.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "eur_kwh",
+            "unknown"
+          ],
+          "description": "Unit of energy_price_eur_kwh exactly as published. eur_kwh: EUR/kWh (or cents of EUR/kWh, converted to EUR). unknown: the source prints the energy prices with a unit that is not EUR/kWh and that is not converted; the literal unit is kept in price_notes."
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "power_price": {
       "type": "object",
@@ -150,15 +170,16 @@
                 "eur_kw_day",
                 "eur_kw_month",
                 "eur_kw_year",
-                "eur_kw_no_period"
+                "eur_kw_no_period",
+                "unknown"
               ],
-              "description": "Unit exactly as published. eur_kw_no_period: the source publishes EUR/kW without a time period (day, month or year); the period is never assumed."
+              "description": "Unit exactly as published. eur_kw_no_period: the source publishes EUR/kW without a time period (day, month or year); the period is never assumed. unknown: the source publishes a power unit that is none of these (e.g. EUR/kW/30 days or EUR/kWh); it is never converted, and the literal unit is kept in price_notes."
             },
             {
               "type": "null"
             }
           ],
-          "description": "Unit exactly as published; null when not published."
+          "description": "Unit exactly as published; null when not published; unknown when published with a unit outside the enum."
         },
         "p1": {
           "anyOf": [
@@ -328,7 +349,7 @@
                     "p3"
                   ],
                   "additionalProperties": false,
-                  "description": "EUR/kWh as published. P1 punta, P2 llano, P3 valle (or band 1/2/3 for own_bands). With a single price, only p1 is used and p2/p3 are null."
+                  "description": "Energy prices as published, in the unit given by energy_price_unit (EUR/kWh unless energy_price_unit is unknown). P1 punta, P2 llano, P3 valle (or band 1/2/3 for own_bands). With a single price, only p1 is used and p2/p3 are null."
                 },
                 "power_price": {
                   "type": "object",
@@ -341,15 +362,16 @@
                             "eur_kw_day",
                             "eur_kw_month",
                             "eur_kw_year",
-                            "eur_kw_no_period"
+                            "eur_kw_no_period",
+                            "unknown"
                           ],
-                          "description": "Unit exactly as published. eur_kw_no_period: the source publishes EUR/kW without a time period (day, month or year); the period is never assumed."
+                          "description": "Unit exactly as published. eur_kw_no_period: the source publishes EUR/kW without a time period (day, month or year); the period is never assumed. unknown: the source publishes a power unit that is none of these (e.g. EUR/kW/30 days or EUR/kWh); it is never converted, and the literal unit is kept in price_notes."
                         },
                         {
                           "type": "null"
                         }
                       ],
-                      "description": "Unit exactly as published; null when not published."
+                      "description": "Unit exactly as published; null when not published; unknown when published with a unit outside the enum."
                     },
                     "p1": {
                       "anyOf": [
@@ -705,7 +727,7 @@
                     "p3"
                   ],
                   "additionalProperties": false,
-                  "description": "EUR/kWh as published. P1 punta, P2 llano, P3 valle (or band 1/2/3 for own_bands). With a single price, only p1 is used and p2/p3 are null."
+                  "description": "Energy prices as published, in the unit given by energy_price_unit (EUR/kWh unless energy_price_unit is unknown). P1 punta, P2 llano, P3 valle (or band 1/2/3 for own_bands). With a single price, only p1 is used and p2/p3 are null."
                 },
                 {
                   "type": "null"
