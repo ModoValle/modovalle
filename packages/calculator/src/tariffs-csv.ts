@@ -59,6 +59,9 @@ export const EXPECTED_COLUMNS = [
   "notes",
 ] as const;
 
+/** Optional columns: accepted when present, not required. */
+export const OPTIONAL_COLUMNS = ["status", "power_price_period"] as const;
+
 /** Columns that belong to the retailer file, not the tariff. */
 export const RETAILER_LEVEL_COLUMNS = ["retailer_name", "sells_gas", "sells_gas_evidence_url"];
 
@@ -171,12 +174,27 @@ function feeUnit(u: string | null): "eur_day" | "eur_month" | "eur_year" | "unkn
   return "unknown";
 }
 
-function powerUnit(u: string | null): "eur_kw_day" | "eur_kw_month" | "eur_kw_year" | null {
+/** True when the tariff name already says it is the pack, e.g. "Plan Ahora (Luz + Gas)". */
+export function nameMentionsPack(name: string, pack: string): boolean {
+  const n = slugify(name);
+  const has = (...words: string[]) => words.some((w) => new RegExp(`(^|-)${w}(-|$)`).test(n));
+  if (pack === "electricity_gas") return has("gas");
+  if (pack === "electricity_ev") return has("ev", "coche", "vehiculo", "electric");
+  if (pack === "electricity_service")
+    return has("servicio", "servicios", "service", "mantenimiento");
+  return has(slugify(pack));
+}
+
+function powerUnit(
+  u: string | null,
+): "eur_kw_day" | "eur_kw_month" | "eur_kw_year" | "eur_kw_no_period" | null {
   const t = (u ?? "").toLowerCase();
   if (!t) return null;
   if (/day|d[ií]a/.test(t)) return "eur_kw_day";
   if (/month|mes/.test(t)) return "eur_kw_month";
   if (/year|a[ñn]o/.test(t)) return "eur_kw_year";
+  // "EUR/kW (no time unit published)": never assume the period.
+  if (/no time unit/.test(t) || /^\s*(eur|€)\s*\/\s*kw\s*$/i.test(t)) return "eur_kw_no_period";
   return null;
 }
 
@@ -215,7 +233,7 @@ export interface ParsedExtra {
     text: string | null;
   } | null;
   restricted_to_tariffs: string[] | null;
-  conditions: string | null;
+  condition: string | null;
   evidence: null;
 }
 
@@ -240,7 +258,7 @@ export function parseExtras(text: string | null, warnings: string[]): ParsedExtr
     const costText = parts[2] ?? "";
     let mode: ParsedExtra["mode"];
     let restricted: string[] | null = null;
-    let conditions: string | null = null;
+    let condition: string | null = null;
     if (avail === "included" || avail === "") mode = "included";
     else if (avail === "addon" || avail.startsWith("addon:")) mode = "optional_addon";
     else if (avail.startsWith("only_certain_tariffs")) {
@@ -254,10 +272,11 @@ export function parseExtras(text: string | null, warnings: string[]): ParsedExtr
       if (restricted.length === 0) restricted = null;
     } else if (avail.startsWith("conditional")) {
       mode = "conditional";
-      conditions = avail.slice("conditional".length).replace(/^:/, "").trim() || null;
+      // Verbatim condition text as written after "conditional:".
+      condition = avail.slice("conditional".length).replace(/^:/, "").trim() || avail;
     } else {
       mode = "conditional";
-      conditions = avail;
+      condition = avail;
       warnings.push(`extras: unknown availability "${avail}"`);
     }
     let cost: ParsedExtra["cost"] = null;
@@ -278,7 +297,7 @@ export function parseExtras(text: string | null, warnings: string[]): ParsedExtr
       mode,
       cost,
       restricted_to_tariffs: restricted,
-      conditions,
+      condition,
       evidence: null,
     });
   }
@@ -364,7 +383,9 @@ export function convertRow(row: Row, line: number): RowResult {
     };
   }
   let tariffId = name ? slugify(name) : null;
-  if (tariffId && isPack) tariffId = `${tariffId}-${slugify(pack)}`;
+  if (tariffId && isPack && !nameMentionsPack(name ?? "", pack)) {
+    tariffId = `${tariffId}-${slugify(pack)}`;
+  }
 
   // Pricing type
   const typeRaw = (row["tariff_type"] ?? "").trim().toLowerCase();
@@ -431,7 +452,29 @@ export function convertRow(row: Row, line: number): RowResult {
   const pw1 = num("power_price_p1", "/power_price/p1");
   const pw2 = num("power_price_p2", "/power_price/p2");
   np("power_price_unit", "/power_price/unit");
-  const pwUnit = powerUnit(val(row, "power_price_unit"));
+  let pwUnit = powerUnit(val(row, "power_price_unit"));
+  // Optional power_price_period column (day/month/year/not_published), never assumed.
+  const periodRaw = (row["power_price_period"] ?? "").trim().toLowerCase();
+  const periodUnit = { day: "eur_kw_day", month: "eur_kw_month", year: "eur_kw_year" }[
+    periodRaw
+  ] as "eur_kw_day" | "eur_kw_month" | "eur_kw_year" | undefined;
+  if (periodUnit) {
+    if (pwUnit && pwUnit !== "eur_kw_no_period" && pwUnit !== periodUnit) {
+      warnings.push(
+        "power_price_unit " +
+          (row["power_price_unit"] ?? "") +
+          " disagrees with power_price_period " +
+          periodRaw,
+      );
+    }
+    pwUnit = periodUnit;
+  } else if (isNotPublished(periodRaw) && (pwUnit === null || pwUnit === "eur_kw_no_period")) {
+    const unitRaw = (val(row, "power_price_unit") ?? "").toLowerCase().replace(/\s/g, "");
+    const bareKw = /^(eur|€)\/kw$/.test(unitRaw);
+    if (bareKw || pwUnit === "eur_kw_no_period") pwUnit = "eur_kw_no_period";
+  } else if (periodRaw && !isNotPublished(periodRaw)) {
+    warnings.push('power_price_period not recognised: "' + periodRaw + '"');
+  }
 
   // Taxes
   const taxRaw = (row["taxes_included"] ?? "").trim().toLowerCase();
@@ -629,7 +672,7 @@ export function convertRow(row: Row, line: number): RowResult {
       discount_percent: Number(pct[1]!.replace(",", ".")),
       energy_price_eur_kwh: null,
       applies_to: /energy|energ|consumo/i.test(x.name) ? "energy" : null,
-      conditions: x.conditions,
+      conditions: x.condition,
     };
     break;
   }
@@ -637,8 +680,22 @@ export function convertRow(row: Row, line: number): RowResult {
   const conditions =
     [val(row, "validity_text"), val(row, "notes")].filter(Boolean).join(" | ") || null;
 
-  const unusual = parseBool(val(row, "unusual"));
-  const unusualReason = unusual === true ? val(row, "unusual_reason") : null;
+  let unusual = parseBool(val(row, "unusual"));
+  let unusualReason = unusual === true ? val(row, "unusual_reason") : null;
+  if (pwUnit === "eur_kw_no_period") {
+    const reason = "Power price published in EUR/kW without a time period";
+    unusual = true;
+    unusualReason =
+      unusualReason && !unusualReason.includes(reason) ? `${unusualReason}; ${reason}` : reason;
+  }
+
+  // Optional status column (active/unknown). Without it, or when empty, status is unknown.
+  let status: "active" | "discontinued" | "unknown" = "unknown";
+  const statusRaw = (row["status"] ?? "").trim().toLowerCase();
+  if (statusRaw === "active" || statusRaw === "discontinued") status = statusRaw;
+  else if (statusRaw && statusRaw !== "unknown" && !isNotPublished(statusRaw)) {
+    warnings.push(`status not recognised: "${statusRaw}"; stored as unknown`);
+  }
 
   // Evidence
   const evidence: {
@@ -688,7 +745,7 @@ export function convertRow(row: Row, line: number): RowResult {
     url: urlOrNull(val(row, "tariff_url")),
     segment: "households",
     access_tariff: "2.0TD",
-    status: "unknown",
+    status,
     pricing_type: pricingType,
     energy_periods: energyPeriods,
     energy_price_eur_kwh: energyBlock,
@@ -815,16 +872,36 @@ export function convertCsv(text: string): {
 } {
   const { header, rows } = parseCsv(text);
   const missing = EXPECTED_COLUMNS.filter((c) => !header.includes(c));
-  const unexpected = header.filter((h) => !(EXPECTED_COLUMNS as readonly string[]).includes(h));
+  const unexpected = header.filter(
+    (h) =>
+      !(EXPECTED_COLUMNS as readonly string[]).includes(h) &&
+      !(OPTIONAL_COLUMNS as readonly string[]).includes(h),
+  );
   const results = rows.map((r, i) => convertRow(r, i + 2));
   const seen = new Map<string, number>();
-  for (const r of results) {
-    const key = `${r.retailer_id}/${r.tariff_id}`;
+  results.forEach((r, i) => {
+    if (!r.tariff_id) return;
+    let key = `${r.retailer_id}/${r.tariff_id}`;
+    if (seen.has(key)) {
+      const pack = (rows[i]?.["pack"] ?? "").trim().toLowerCase();
+      const alt = pack && pack !== "none" ? `${r.tariff_id}-${slugify(pack)}` : null;
+      if (
+        alt &&
+        !results.some((o) => o !== r && o.retailer_id === r.retailer_id && o.tariff_id === alt)
+      ) {
+        r.tariff_id = alt;
+        if (r.output && typeof r.output === "object") {
+          (r.output as { tariff_id: string }).tariff_id = alt;
+        }
+        r.warnings.push(`tariff_id made unique with the pack suffix: ${alt}`);
+        key = `${r.retailer_id}/${alt}`;
+      }
+    }
     if (seen.has(key)) {
       r.ok = false;
       r.errors.push(`duplicate tariff_id within retailer (first at line ${seen.get(key)})`);
     } else seen.set(key, r.line);
-  }
+  });
   const retailerLevel: Record<string, Record<string, string>> = {};
   for (const r of rows) {
     const id = r["retailer_id"] ?? "";

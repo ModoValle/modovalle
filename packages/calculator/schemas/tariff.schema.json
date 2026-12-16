@@ -149,8 +149,10 @@
               "enum": [
                 "eur_kw_day",
                 "eur_kw_month",
-                "eur_kw_year"
-              ]
+                "eur_kw_year",
+                "eur_kw_no_period"
+              ],
+              "description": "Unit exactly as published. eur_kw_no_period: the source publishes EUR/kW without a time period (day, month or year); the period is never assumed."
             },
             {
               "type": "null"
@@ -338,8 +340,10 @@
                           "enum": [
                             "eur_kw_day",
                             "eur_kw_month",
-                            "eur_kw_year"
-                          ]
+                            "eur_kw_year",
+                            "eur_kw_no_period"
+                          ],
+                          "description": "Unit exactly as published. eur_kw_no_period: the source publishes EUR/kW without a time period (day, month or year); the period is never assumed."
                         },
                         {
                           "type": "null"
@@ -1140,7 +1144,8 @@
               "optional_addon",
               "restricted_to_tariffs",
               "conditional"
-            ]
+            ],
+            "description": "included; optional_addon; restricted_to_tariffs: only with certain tariffs; conditional: depends on a condition such as direct debit or e-billing (see condition)."
           },
           "cost": {
             "anyOf": [
@@ -1209,7 +1214,8 @@
             ],
             "description": "Tariff names or ids the extra is limited to; only for restricted_to_tariffs."
           },
-          "conditions": {
+          "condition": {
+            "description": "Condition as published, verbatim. Required (non-empty) when mode is conditional; null otherwise.",
             "type": [
               "string",
               "null"
@@ -1256,7 +1262,7 @@
           "mode",
           "cost",
           "restricted_to_tariffs",
-          "conditions",
+          "condition",
           "evidence"
         ],
         "additionalProperties": false
@@ -1583,6 +1589,66 @@
             }
           }
         }
+      }
+    },
+    {
+      "properties": {
+        "extras": {
+          "items": {
+            "if": {
+              "properties": {
+                "mode": {
+                  "const": "conditional"
+                }
+              },
+              "required": [
+                "mode"
+              ]
+            },
+            "then": {
+              "properties": {
+                "condition": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "condition": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "power_price": {
+            "properties": {
+              "unit": {
+                "const": "eur_kw_no_period"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "unusual": {
+            "const": true
+          },
+          "unusual_reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "unusual",
+          "unusual_reason"
+        ]
       }
     },
     {

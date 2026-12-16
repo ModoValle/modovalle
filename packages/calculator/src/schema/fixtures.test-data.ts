@@ -107,7 +107,7 @@ export const exampleTariff: Tariff = {
       mode: "conditional",
       cost: null,
       restricted_to_tariffs: null,
-      conditions: "direct debit",
+      condition: "direct debit",
       evidence: null,
     },
   ],

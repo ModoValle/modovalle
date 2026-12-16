@@ -85,6 +85,28 @@ export function buildJsonSchemas(): Record<
       },
       else: { properties: { taxes: { properties: { rates_version: { type: "null" } } } } },
     },
+    // conditional extras need a non-empty condition.
+    {
+      properties: {
+        extras: {
+          items: {
+            if: { properties: { mode: { const: "conditional" } }, required: ["mode"] },
+            then: { properties: { condition: { type: "string", minLength: 1 } } },
+            else: { properties: { condition: { type: "null" } } },
+          },
+        },
+      },
+    },
+    // power published in EUR/kW without a time period is flagged unusual with a reason.
+    {
+      if: {
+        properties: { power_price: { properties: { unit: { const: "eur_kw_no_period" } } } },
+      },
+      then: {
+        properties: { unusual: { const: true }, unusual_reason: { type: "string" } },
+        required: ["unusual", "unusual_reason"],
+      },
+    },
     // unusual_reason only when unusual is true.
     {
       if: { properties: { unusual: { const: true } }, required: ["unusual"] },

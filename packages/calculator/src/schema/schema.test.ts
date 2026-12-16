@@ -220,18 +220,54 @@ describe("Tariff schema", () => {
     expect(
       ok({
         ...exampleTariff,
-        extras: [{ ...extra, mode: "restricted_to_tariffs", restricted_to_tariffs: null }],
+        extras: [
+          { ...extra, mode: "restricted_to_tariffs", restricted_to_tariffs: null, condition: null },
+        ],
       }),
     ).toBe(false);
     expect(
       ok({
         ...exampleTariff,
-        extras: [{ ...extra, mode: "restricted_to_tariffs", restricted_to_tariffs: ["Other"] }],
+        extras: [
+          {
+            ...extra,
+            mode: "restricted_to_tariffs",
+            restricted_to_tariffs: ["Other"],
+            condition: null,
+          },
+        ],
       }),
     ).toBe(true);
     expect(ok({ ...exampleTariff, extras: [{ ...extra, restricted_to_tariffs: ["Other"] }] })).toBe(
       false,
     );
+  });
+
+  it("requires the verbatim condition on conditional extras only", () => {
+    const extra = exampleTariff.extras[0]!;
+    expect(extra.mode).toBe("conditional");
+    expect(ok({ ...exampleTariff, extras: [{ ...extra, condition: null }] })).toBe(false);
+    expect(ok({ ...exampleTariff, extras: [{ ...extra, condition: "  " }] })).toBe(false);
+    expect(
+      ok({ ...exampleTariff, extras: [{ ...extra, condition: "domiciliación bancaria" }] }),
+    ).toBe(true);
+    expect(
+      ok({ ...exampleTariff, extras: [{ ...extra, mode: "included", condition: "direct debit" }] }),
+    ).toBe(false);
+  });
+
+  it("accepts eur_kw_no_period only when flagged unusual with a reason", () => {
+    const power = { ...exampleTariff.power_price, unit: "eur_kw_no_period" };
+    expect(ok({ ...exampleTariff, power_price: power })).toBe(false);
+    expect(ok({ ...exampleTariff, power_price: power, unusual: true })).toBe(false);
+    expect(
+      ok({
+        ...exampleTariff,
+        power_price: power,
+        unusual: true,
+        unusual_reason: "Power price published in EUR/kW without a time period",
+      }),
+    ).toBe(true);
   });
 
   it("keeps surplus type not_published without a price", () => {

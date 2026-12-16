@@ -49,7 +49,11 @@ export const EnergyPrices = z
     "EUR/kWh as published. P1 punta, P2 llano, P3 valle (or band 1/2/3 for own_bands). With a single price, only p1 is used and p2/p3 are null.",
   );
 
-export const PowerUnit = z.enum(["eur_kw_day", "eur_kw_month", "eur_kw_year"]);
+export const PowerUnit = z
+  .enum(["eur_kw_day", "eur_kw_month", "eur_kw_year", "eur_kw_no_period"])
+  .describe(
+    "Unit exactly as published. eur_kw_no_period: the source publishes EUR/kW without a time period (day, month or year); the period is never assumed.",
+  );
 
 export const PowerPrices = z
   .strictObject({
@@ -237,7 +241,11 @@ export const ExtraEvidence = z.strictObject({
 export const Extra = z.strictObject({
   name: z.string(),
   kind: z.enum(["discount", "service", "ev", "bundle", "other"]).nullable(),
-  mode: z.enum(["included", "optional_addon", "restricted_to_tariffs", "conditional"]),
+  mode: z
+    .enum(["included", "optional_addon", "restricted_to_tariffs", "conditional"])
+    .describe(
+      "included; optional_addon; restricted_to_tariffs: only with certain tariffs; conditional: depends on a condition such as direct debit or e-billing (see condition).",
+    ),
   cost: z
     .strictObject({
       amount: z.number().nonnegative().nullable(),
@@ -250,7 +258,12 @@ export const Extra = z.strictObject({
     .array(z.string())
     .nullable()
     .describe("Tariff names or ids the extra is limited to; only for restricted_to_tariffs."),
-  conditions: z.string().nullable(),
+  condition: z
+    .string()
+    .nullable()
+    .describe(
+      "Condition as published, verbatim. Required (non-empty) when mode is conditional; null otherwise.",
+    ),
   evidence: ExtraEvidence.nullable(),
 });
 
@@ -380,7 +393,22 @@ export const Tariff = z
       if (x.mode !== "restricted_to_tariffs" && x.restricted_to_tariffs !== null) {
         issue(["extras", i, "restricted_to_tariffs"], "restricted_to_tariffs only for that mode");
       }
+      if (x.mode === "conditional" && (x.condition === null || x.condition.trim() === "")) {
+        issue(["extras", i, "condition"], "conditional extras need the condition text");
+      }
+      if (x.mode !== "conditional" && x.condition !== null) {
+        issue(["extras", i, "condition"], "condition only for conditional extras");
+      }
     });
+    if (
+      t.power_price.unit === "eur_kw_no_period" &&
+      (t.unusual !== true || t.unusual_reason === null)
+    ) {
+      issue(
+        ["unusual"],
+        "eur_kw_no_period power prices must be flagged unusual with an unusual_reason",
+      );
+    }
     if (t.unusual !== true && t.unusual_reason !== null) {
       issue(["unusual_reason"], "unusual_reason only when unusual is true");
     }

@@ -154,7 +154,7 @@ describe("CSV converter rules", () => {
       "optional_addon",
       "restricted_to_tariffs",
     ]);
-    expect(extras[0]?.conditions).toBe("new contracts");
+    expect(extras[0]?.condition).toBe("new contracts");
     expect(extras[2]?.cost?.amount).toBe(1690);
     expect(extras[3]?.restricted_to_tariffs).toEqual(["Solar"]);
     expect(extras[3]?.cost?.text).toBe("not_published");
@@ -190,5 +190,97 @@ describe("CSV converter rules", () => {
   it("parses quoted CSV fields", () => {
     const { rows } = parseCsv('a,b\n"x, y","he said ""hi"""\n');
     expect(rows[0]).toEqual({ a: "x, y", b: 'he said "hi"' });
+  });
+
+  it("uses eur_kw_no_period and flags the tariff unusual, appending to an existing reason", () => {
+    const a = convertRow(
+      row({
+        power_price_p1: "0.142",
+        power_price_unit: "EUR/kW (no time unit published)",
+        unusual: "false",
+      }),
+      2,
+    ).output as Out;
+    expect(a.power_price.unit).toBe("eur_kw_no_period");
+    expect(a.unusual).toBe(true);
+    expect(a.unusual_reason).toBe("Power price published in EUR/kW without a time period");
+    const b = convertRow(
+      row({
+        power_price_p1: "0.142",
+        power_price_unit: "EUR/kW (no time unit published)",
+        unusual: "true",
+        unusual_reason: "EV-oriented tariff",
+      }),
+      2,
+    ).output as Out;
+    expect(b.unusual_reason).toBe(
+      "EV-oriented tariff; Power price published in EUR/kW without a time period",
+    );
+  });
+
+  it("keeps the conditional extra condition verbatim", () => {
+    const w: string[] = [];
+    const extras = parseExtras(
+      "discount:5%|conditional:Domiciliación bancaria y factura-e|free",
+      w,
+    );
+    expect(extras[0]?.mode).toBe("conditional");
+    expect(extras[0]?.condition).toBe("Domiciliación bancaria y factura-e");
+  });
+
+  it("does not add the pack suffix when the name already says it is the pack", () => {
+    const pack = convertRow(
+      row({
+        tariff_name: "Plan Ahora (Luz + Gas)",
+        pack: "electricity_gas",
+        pack_base_tariff: "Plan Ahora",
+      }),
+      2,
+    );
+    expect(pack.tariff_id).toBe("plan-ahora-luz-gas");
+    const plain = convertRow(row({ tariff_name: "Plan Ahora Dual", pack: "electricity_gas" }), 2);
+    expect(plain.tariff_id).toBe("plan-ahora-dual-electricity-gas");
+  });
+
+  it("keeps tariff ids unique per retailer, adding the pack suffix on collision", () => {
+    const header = EXPECTED_COLUMNS.join(",");
+    const line = (name: string, pack: string) =>
+      EXPECTED_COLUMNS.map((c) =>
+        c === "retailer_id"
+          ? "example-energia"
+          : c === "tariff_name"
+            ? name
+            : c === "pack"
+              ? pack
+              : c === "tariff_type"
+                ? "fixed"
+                : c === "checked_at"
+                  ? "2026-12-16T10:00:00+01:00"
+                  : "",
+      ).join(",");
+    const csv = [
+      header,
+      line("Plan Luz Gas", "none"),
+      line("Plan Luz Gas", "electricity_gas"),
+    ].join("\n");
+    const r = convertCsv(csv);
+    const ids = r.results.map((x) => x.tariff_id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(r.results.every((x) => x.ok)).toBe(true);
+  });
+
+  it("converted sample output has unique tariff ids per retailer", () => {
+    const r = convertCsv(sample);
+    const keys = r.results.filter((x) => x.ok).map((x) => x.retailer_id + "/" + x.tariff_id);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("status is unknown unless an optional status column says otherwise", () => {
+    expect((convertRow(row({}), 2).output as Out).status).toBe("unknown");
+    expect((convertRow(row({ status: "active" }), 2).output as Out).status).toBe("active");
+    expect((convertRow(row({ status: "unknown" }), 2).output as Out).status).toBe("unknown");
+    const withStatus = convertCsv(sample.trimEnd().split("\n")[0] + ",status\n");
+    expect(withStatus.unexpected_columns).toEqual([]);
+    expect(withStatus.missing_columns).toEqual([]);
   });
 });
