@@ -1,6 +1,9 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { execFileSync } from "node:child_process";
 
 import { describe, expect, it } from "vitest";
 
@@ -252,4 +255,61 @@ describe("generated JSON schemas", () => {
       "https://raw.githubusercontent.com/ModoValle/data/main/schemas/retailer.schema.json",
     );
   });
+});
+
+describe("sells_gas", () => {
+  it("is optional, so retailers without it still validate", () => {
+    expect("sells_gas" in exampleRetailer).toBe(false);
+    expect(Retailer.safeParse(exampleRetailer).success).toBe(true);
+  });
+
+  it("accepts true, false and null (unknown)", () => {
+    for (const value of [true, false, null]) {
+      expect(Retailer.safeParse({ ...exampleRetailer, sells_gas: value }).success).toBe(true);
+    }
+  });
+
+  it("rejects other values, including the string unknown", () => {
+    for (const value of ["unknown", "true", "yes", 0, 1]) {
+      expect(Retailer.safeParse({ ...exampleRetailer, sells_gas: value }).success).toBe(false);
+    }
+  });
+
+  it("generated JSON Schema: optional boolean or null", () => {
+    const schema = buildJsonSchemas()["retailer.schema.json"];
+    const properties = schema.properties as Record<string, { type?: unknown }>;
+    expect(properties.sells_gas?.type).toEqual(["boolean", "null"]);
+    expect(schema.required).not.toContain("sells_gas");
+  });
+});
+
+const DATA_TARBALL = "https://github.com/ModoValle/data/archive/refs/heads/main.tar.gz";
+
+describe("current ModoValle/data retailer files", () => {
+  it("all validate against the retailer schema", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "modovalle-data-"));
+    try {
+      // Read-only download of the public data repository.
+      const response = await fetch(DATA_TARBALL);
+      expect(response.ok).toBe(true);
+      const archive = join(dir, "data.tar.gz");
+      writeFileSync(archive, Buffer.from(await response.arrayBuffer()));
+      execFileSync("tar", ["-xzf", archive, "-C", dir]);
+      const retailersDir = join(dir, "data-main", "retailers");
+      const files = readdirSync(retailersDir).filter((name) => name.endsWith(".json"));
+      expect(files.length).toBeGreaterThanOrEqual(956);
+      const failures: string[] = [];
+      for (const file of files) {
+        const result = Retailer.safeParse(
+          JSON.parse(readFileSync(join(retailersDir, file), "utf8")),
+        );
+        if (!result.success) {
+          failures.push(file + ": " + result.error.issues.map((i) => i.message).join("; "));
+        }
+      }
+      expect(failures).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
