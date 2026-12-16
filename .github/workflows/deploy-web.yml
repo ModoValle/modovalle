@@ -107,8 +107,9 @@ jobs:
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
-          # Deploys the prebuilt static output; --create-if-missing creates the project on the first deploy.
-          url=$(vercel deploy dist --prod --yes --project "$VERCEL_PROJECT" --create-if-missing --scope "$VERCEL_SCOPE" --token "$VERCEL_TOKEN")
+          # Deploys the Build Output in .vercel/output (static site + MCP function at /mcp);
+          # --create-if-missing creates the project on the first deploy.
+          url=$(vercel deploy --prebuilt --prod --yes --project "$VERCEL_PROJECT" --create-if-missing --scope "$VERCEL_SCOPE" --token "$VERCEL_TOKEN")
           echo "Production URL: $url" >> "$GITHUB_STEP_SUMMARY"
 
   preview:
@@ -159,8 +160,9 @@ jobs:
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
-          # Deploys the prebuilt static output; --create-if-missing creates the project on the first deploy.
-          url=$(vercel deploy dist --yes --project "$VERCEL_PROJECT" --create-if-missing --scope "$VERCEL_SCOPE" --token "$VERCEL_TOKEN")
+          # Deploys the Build Output in .vercel/output (static site + MCP function at /mcp);
+          # --create-if-missing creates the project on the first deploy.
+          url=$(vercel deploy --prebuilt --yes --project "$VERCEL_PROJECT" --create-if-missing --scope "$VERCEL_SCOPE" --token "$VERCEL_TOKEN")
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Preview URL: $url" >> "$GITHUB_STEP_SUMMARY"
 

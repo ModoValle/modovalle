@@ -27,7 +27,9 @@ export interface Strings {
   contributePulls: string;
   contributeAfter: string;
   mcpLine: string;
-  comingSoon: string;
+  copyMcpUrl: string;
+  copiedMcpUrl: string;
+  copyFailedMcpUrl: string;
   footerLicense: string;
   footerDaily: string;
   disclaimer: string;
@@ -60,7 +62,9 @@ const es: Strings = {
   contributePulls: "pull request",
   contributeAfter: ".",
   mcpLine: "El MCP está aquí:",
-  comingSoon: "Próximamente",
+  copyMcpUrl: "Copiar la URL del MCP",
+  copiedMcpUrl: "URL copiada",
+  copyFailedMcpUrl: "No se ha podido copiar; selecciona la URL para copiarla",
   footerLicense: "CC BY 4.0",
   footerDaily: "Se actualiza a diario",
   disclaimer:
@@ -94,7 +98,9 @@ const en: Strings = {
   contributePulls: "pull request",
   contributeAfter: ".",
   mcpLine: "The MCP is here:",
-  comingSoon: "Coming soon",
+  copyMcpUrl: "Copy the MCP URL",
+  copiedMcpUrl: "URL copied",
+  copyFailedMcpUrl: "Could not copy; select the URL to copy it",
   footerLicense: "CC BY 4.0",
   footerDaily: "Data is updated daily",
   disclaimer:
