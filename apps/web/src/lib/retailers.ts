@@ -1,9 +1,9 @@
 /**
- * Retailer data loading and normalisation for the website.
+ * Retailer data loading for the website.
  *
  * The data layout follows the ModoValle/data README: one file per retailer at
- * `retailers/<slug>.json`. Everything here is defensive: the published data may
- * evolve, and unknown or missing values must never be shown as "no".
+ * `retailers/<slug>.json`. The site only needs the records and their census status
+ * to compute how many retailers have been reviewed.
  */
 
 export const DATA_REPO = "ModoValle/data";
@@ -26,16 +26,13 @@ export interface LoadResult {
 /** A retailer record as published, kept loose on purpose. */
 export type RawRetailer = Record<string, unknown>;
 
+export type RetailerStatus = "active" | "deregistered";
+
 export interface Retailer {
   id: string;
   name: string;
-  sellsToHouseholds: "yes" | "no" | "no_public_prices" | "unclear" | null;
-  unclearReason: string | null;
-  membershipRequired: { required: boolean | null; fee: number | null; notes: string | null } | null;
-  serviceArea: string[] | null;
-  scope: string[];
-  sourceUrl: string | null;
-  sourceKind: "prices" | "evidence" | "website" | null;
+  /** Census status. Null when the file has no status field. */
+  status: RetailerStatus | null;
 }
 
 export interface LoadOptions {
@@ -94,14 +91,14 @@ export async function loadRetailers(options: LoadOptions = {}): Promise<LoadResu
       return done({
         status: "empty",
         retailers: [],
-        message: `retailers/ not found in ${repo}@${ref} (HTTP 404); building with the empty state.`,
+        message: `retailers/ not found in ${repo}@${ref} (HTTP 404); building without a count.`,
       });
     }
     if (!response.ok) {
       return done({
         status: "unavailable",
         retailers: [],
-        message: `could not list retailers/ in ${repo}@${ref} (HTTP ${response.status}); building with the empty state.`,
+        message: `could not list retailers/ in ${repo}@${ref} (HTTP ${response.status}); building without a count.`,
       });
     }
     entries = await response.json();
@@ -109,7 +106,7 @@ export async function loadRetailers(options: LoadOptions = {}): Promise<LoadResu
     return done({
       status: "unavailable",
       retailers: [],
-      message: `could not list retailers/ in ${repo}@${ref} (${errorText(error)}); building with the empty state.`,
+      message: `could not list retailers/ in ${repo}@${ref} (${errorText(error)}); building without a count.`,
     });
   }
 
@@ -117,7 +114,7 @@ export async function loadRetailers(options: LoadOptions = {}): Promise<LoadResu
     return done({
       status: "empty",
       retailers: [],
-      message: `retailers/ in ${repo}@${ref} is not a directory; building with the empty state.`,
+      message: `retailers/ in ${repo}@${ref} is not a directory; building without a count.`,
     });
   }
 
@@ -135,7 +132,7 @@ export async function loadRetailers(options: LoadOptions = {}): Promise<LoadResu
     return done({
       status: "empty",
       retailers: [],
-      message: `retailers/ in ${repo}@${ref} has no JSON files; building with the empty state.`,
+      message: `retailers/ in ${repo}@${ref} has no JSON files; building without a count.`,
     });
   }
 
@@ -172,7 +169,7 @@ export async function loadRetailers(options: LoadOptions = {}): Promise<LoadResu
     return done({
       status: "unavailable",
       retailers: [],
-      message: `found ${files.length} file(s) in retailers/ but none could be read (${failed} failed); building with the empty state.`,
+      message: `found ${files.length} file(s) in retailers/ but none could be read (${failed} failed); building without a count.`,
     });
   }
 
@@ -188,72 +185,30 @@ function asString(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
 }
 
-function asHttpUrl(value: unknown): string | null {
-  const text = asString(value);
-  if (text === null) return null;
-  try {
-    const url = new URL(text);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
-  } catch {
-    return null;
-  }
-}
-
-function asStringArray(value: unknown): string[] | null {
-  if (!Array.isArray(value)) return null;
-  return value.map(asString).filter((item): item is string => item !== null);
-}
-
 export function normaliseRetailer(raw: RawRetailer): Retailer | null {
   const id = asString(raw.id);
   const name = asString(raw.name) ?? id;
   if (name === null) return null;
+  const status = raw.status === "active" || raw.status === "deregistered" ? raw.status : null;
+  return { id: id ?? name, name, status };
+}
 
-  const sells = raw.sells_to_households;
-  const sellsToHouseholds =
-    sells === "yes" || sells === "no" || sells === "no_public_prices" || sells === "unclear"
-      ? sells
-      : null;
+export interface ReviewedCount {
+  count: number;
+  /** True when the data carries a census status and only active retailers are counted. */
+  activeOnly: boolean;
+}
 
-  let membershipRequired: Retailer["membershipRequired"] = null;
-  const membership = raw.membership_required;
-  if (typeof membership === "object" && membership !== null && !Array.isArray(membership)) {
-    const m = membership as Record<string, unknown>;
-    membershipRequired = {
-      required: typeof m.required === "boolean" ? m.required : null,
-      fee: typeof m.fee === "number" && Number.isFinite(m.fee) ? m.fee : null,
-      notes: asString(m.notes),
-    };
-  }
-
-  const serviceAreaRaw = asStringArray(raw.service_area);
-  const serviceArea = serviceAreaRaw !== null && serviceAreaRaw.length > 0 ? serviceAreaRaw : null;
-
-  const candidates: [Retailer["sourceKind"], unknown][] = [
-    ["prices", raw.prices_url],
-    ["evidence", raw.evidence_url],
-    ["website", raw.website],
-  ];
-  let sourceUrl: string | null = null;
-  let sourceKind: Retailer["sourceKind"] = null;
-  for (const [kind, value] of candidates) {
-    const url = asHttpUrl(value);
-    if (url !== null) {
-      sourceUrl = url;
-      sourceKind = kind;
-      break;
-    }
-  }
-
+/**
+ * Number of reviewed retailers, derived from the loaded data, never hardcoded.
+ * When the records carry a census status, only active retailers are counted;
+ * records without a status are counted as reviewed.
+ */
+export function countReviewed(retailers: readonly Retailer[]): ReviewedCount {
+  const hasStatus = retailers.some((retailer) => retailer.status !== null);
+  if (!hasStatus) return { count: retailers.length, activeOnly: false };
   return {
-    id: id ?? name,
-    name,
-    sellsToHouseholds,
-    unclearReason: asString(raw.unclear_reason),
-    membershipRequired,
-    serviceArea,
-    scope: asStringArray(raw.scope) ?? [],
-    sourceUrl,
-    sourceKind,
+    count: retailers.filter((retailer) => retailer.status !== "deregistered").length,
+    activeOnly: true,
   };
 }

@@ -125,29 +125,16 @@ describe("loadRetailers", () => {
 });
 
 describe("normaliseRetailer", () => {
-  it("picks the source link in order prices_url, evidence_url, website", async () => {
-    const [energy, coop, sample] = (await fixture()).map(normaliseRetailer);
-    expect(energy?.sourceUrl).toBe("https://example.com/prices");
-    expect(energy?.sourceKind).toBe("prices");
-    expect(coop?.sourceUrl).toBe("https://example.org/rates");
-    expect(coop?.sourceKind).toBe("evidence");
-    expect(sample?.sourceUrl).toBe("https://example.net/");
-    expect(sample?.sourceKind).toBe("website");
-  });
-
-  it("rejects non-http source links and records without a name", () => {
-    const demo = normaliseRetailer({ name: "Demo", website: "javascript:alert(1)" });
-    expect(demo?.sourceUrl).toBeNull();
+  it("rejects records without a name or id", () => {
     expect(normaliseRetailer({ scope: ["N"] })).toBeNull();
   });
 
-  it("keeps missing values as null instead of guessing", () => {
-    const r = normaliseRetailer({ id: "x", name: "X" });
-    expect(r).toMatchObject({
-      sellsToHouseholds: null,
-      membershipRequired: null,
-      serviceArea: null,
-      scope: [],
-    });
+  it("reads the census status and keeps a missing status as null", () => {
+    expect(normaliseRetailer({ id: "a", name: "A", status: "active" })?.status).toBe("active");
+    expect(normaliseRetailer({ id: "b", name: "B", status: "deregistered" })?.status).toBe(
+      "deregistered",
+    );
+    expect(normaliseRetailer({ id: "x", name: "X" })).toEqual({ id: "x", name: "X", status: null });
+    expect(normaliseRetailer({ id: "y", name: "Y", status: "other" })?.status).toBeNull();
   });
 });

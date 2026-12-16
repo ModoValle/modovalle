@@ -33,7 +33,8 @@ pnpm --filter @modovalle/web preview  # serve the build locally
 
 At build time the website reads `retailers/*.json` from the `main` branch of the public
 [ModoValle/data](https://github.com/ModoValle/data) repository. If that folder does not exist yet
-or cannot be loaded, the build still succeeds and the retailers section shows an empty state.
+or cannot be loaded, the build still succeeds and the page simply omits the count of reviewed
+retailers.
 
 The site is static and bilingual: Spanish at `/` (`dist/index.html`) and English at `/en/`
 (`dist/en/index.html`), with an ES/EN switcher in the header. Vercel Web Analytics is loaded
