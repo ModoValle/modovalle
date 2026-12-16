@@ -4,7 +4,8 @@
  * Resolves the data commit (MODOVALLE_DATA_REF when set, otherwise the latest commit of
  * ModoValle/data main), downloads the repository at
  * exactly that commit, and writes one bundle with every retailer record plus the
- * commit SHA and its commit date. The website count and the MCP server both read
+ * commit SHA and its commit date, plus the list of JSON Schema files in `schemas/`.
+ * The website count and the MCP server both read
  * this bundle, so a build always ships one consistent snapshot of the latest data.
  *
  * This runs only at build time. Nothing at request time reads these files or
@@ -31,6 +32,13 @@ export interface BundledRetailer {
   record: Record<string, unknown>;
 }
 
+export interface BundledSchema {
+  /** File name inside schemas/, e.g. "retailer.schema.json". */
+  file: string;
+  /** The schema title, when it has one. */
+  title: string | null;
+}
+
 export interface DataBundle {
   source: {
     repo: string;
@@ -41,6 +49,8 @@ export interface DataBundle {
     commit_date: string | null;
   };
   retailers: BundledRetailer[];
+  /** JSON Schema files in schemas/ at the bundled commit. Empty when the folder is missing. */
+  schemas: BundledSchema[];
 }
 
 const headers = {
@@ -116,7 +126,40 @@ async function readRetailers(dir: string): Promise<BundledRetailer[]> {
   return retailers;
 }
 
-async function downloadAtCommit(commit: string): Promise<BundledRetailer[]> {
+/** Lists the JSON Schema files in schemas/. A missing folder gives an empty list. */
+export async function readSchemas(dir: string): Promise<BundledSchema[]> {
+  let files: string[];
+  try {
+    files = (await readdir(join(dir, "schemas")))
+      .filter((f) => f.endsWith(".json") && !f.startsWith("."))
+      .sort();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+  const schemas: BundledSchema[] = [];
+  for (const file of files) {
+    let title: string | null = null;
+    try {
+      const parsed: unknown = JSON.parse(await readFile(join(dir, "schemas", file), "utf8"));
+      if (typeof parsed === "object" && parsed !== null) {
+        const value = (parsed as { title?: unknown }).title;
+        if (typeof value === "string" && value.trim() !== "") title = value.trim();
+      }
+    } catch {
+      // An unreadable schema is still listed, without a title.
+    }
+    schemas.push({ file, title });
+  }
+  return schemas;
+}
+
+interface DownloadedData {
+  retailers: BundledRetailer[];
+  schemas: BundledSchema[];
+}
+
+async function downloadAtCommit(commit: string): Promise<DownloadedData> {
   const tmp = await mkdtemp(join(tmpdir(), "modovalle-data-"));
   try {
     const archive = join(tmp, "data.tar.gz");
@@ -128,7 +171,8 @@ async function downloadAtCommit(commit: string): Promise<BundledRetailer[]> {
     const entries = await readdir(tmp, { withFileTypes: true });
     const root = entries.find((e) => e.isDirectory());
     if (!root) throw new Error("Downloaded archive has no root directory");
-    return await readRetailers(join(tmp, root.name));
+    const rootDir = join(tmp, root.name);
+    return { retailers: await readRetailers(rootDir), schemas: await readSchemas(rootDir) };
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
@@ -155,6 +199,7 @@ export async function createBundle(): Promise<DataBundle> {
     return {
       source: { repo: DATA_REPO, ref: DATA_REF, ...info },
       retailers: await readRetailers(dir),
+      schemas: await readSchemas(dir),
     };
   }
   const ref = dataRefFromEnv();
@@ -162,11 +207,15 @@ export async function createBundle(): Promise<DataBundle> {
   if (/^[0-9a-f]{40}$/.test(ref) && ref !== commit) {
     throw new Error(`Requested data commit ${ref} but GitHub returned ${commit}`);
   }
-  const retailers = await downloadAtCommit(commit);
+  const { retailers, schemas } = await downloadAtCommit(commit);
   console.log(
-    `[modovalle] data: bundled ${retailers.length} retailer file(s) from ${DATA_REPO}@${ref} ${commit} (${commit_date})`,
+    `[modovalle] data: bundled ${retailers.length} retailer file(s) and ${schemas.length} schema file(s) from ${DATA_REPO}@${ref} ${commit} (${commit_date})`,
   );
-  return { source: { repo: DATA_REPO, ref: DATA_REF, commit, commit_date }, retailers };
+  return {
+    source: { repo: DATA_REPO, ref: DATA_REF, commit, commit_date },
+    retailers,
+    schemas,
+  };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {

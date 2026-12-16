@@ -1,8 +1,9 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import type { Locale } from "./src/lib/i18n.js";
 import { renderPage } from "./src/lib/page.js";
+import { renderLlmsTxt, type LlmsBundle } from "./src/lib/llms.js";
 import { normaliseRetailer, type LoadResult, type RawRetailer } from "./src/lib/retailers.js";
 
 const PLACEHOLDER = "<!-- page -->";
@@ -10,7 +11,7 @@ const DEV_SCRIPT = '<script type="module" src="/src/main.ts"></script>';
 
 const BUNDLE_PATH = resolve(import.meta.dirname, "../mcp/generated/data-bundle.json");
 
-interface DataBundleFile {
+interface DataBundleFile extends LlmsBundle {
   retailers: { file: string; record: RawRetailer }[];
 }
 
@@ -97,9 +98,63 @@ function pagesPlugin(): Plugin {
   };
 }
 
+async function readBundleFile(): Promise<DataBundleFile> {
+  try {
+    return JSON.parse(await readFile(BUNDLE_PATH, "utf8")) as DataBundleFile;
+  } catch {
+    throw new Error(
+      "Data bundle not found at " +
+        BUNDLE_PATH +
+        '. Run "pnpm --filter @modovalle/mcp bundle:data" first (the web build script does this).',
+    );
+  }
+}
+
+/**
+ * Writes llms.txt from the data bundle: the Schemas section lists the schema files
+ * bundled from ModoValle/data, and the counts and data commit come from the same
+ * bundle. In builds it writes dist/llms.txt; the dev server
+ * serves the generated text directly.
+ */
+function llmsPlugin(): Plugin {
+  let outDir = "dist";
+  return {
+    name: "modovalle-llms",
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if ((req.url ?? "").split("?")[0] !== "/llms.txt") {
+          next();
+          return;
+        }
+        readBundleFile().then(
+          (bundle) => {
+            res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+            res.end(renderLlmsTxt(bundle));
+          },
+          (error: unknown) => next(error),
+        );
+      });
+    },
+    async closeBundle() {
+      if (this.environment && this.environment.name !== "client") return;
+      const bundle = await readBundleFile();
+      const text = renderLlmsTxt(bundle);
+      await writeFile(resolve(outDir, "llms.txt"), text);
+      console.log(
+        "[modovalle-web] llms.txt: generated with " +
+          (bundle.schemas?.length ?? 0) +
+          " schema file(s)",
+      );
+    },
+  };
+}
+
 export default defineConfig({
   appType: "mpa",
-  plugins: [pagesPlugin()],
+  plugins: [pagesPlugin(), llmsPlugin()],
   build: {
     outDir: "dist",
     sourcemap: false,
