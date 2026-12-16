@@ -1,5 +1,5 @@
 /**
- * Javier's rule: the data is bundled at build time and loaded into memory once
+ * Rule: the data is bundled at build time and loaded into memory once
  * per instance. No request may ever reach GitHub, a retailer website or any
  * other external source; the data only refreshes with a new deploy.
  *
