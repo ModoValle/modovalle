@@ -1,0 +1,22 @@
+# modovalle
+
+> modovalle is a free project to compare household electricity tariffs, MCP first. Its data on electricity retailers and tariffs is open under CC BY 4.0 and updated daily.
+
+The site is available in Spanish at / and in English at /en/.
+
+## Data
+
+- [ModoValle/data](https://github.com/ModoValle/data): open data on electricity retailers and household tariffs, licensed under CC BY 4.0.
+- [Issues in ModoValle/data](https://github.com/ModoValle/data/issues): report a wrong or outdated value.
+
+## Schemas
+
+- JSON Schemas for retailer and tariff files: they will be published in ModoValle/data, under `schemas/`. They are not published yet.
+
+## MCP
+
+- MCP server: Coming soon (no URL yet).
+
+## Disclaimer
+
+Data is provided for information only. Always check the current price with the retailer before signing a contract.
