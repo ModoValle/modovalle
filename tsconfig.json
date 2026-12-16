@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "sourceMap": false,
+    "types": ["node"]
+  },
+  "include": [
+    "*.config.ts",
+    "eslint.config.js",
+    "packages/*/vitest.config.ts",
+    "apps/*/vitest.config.ts",
+    "packages/*/src/**/*.test.ts",
+    "apps/*/src/**/*.test.ts"
+  ]
+}
