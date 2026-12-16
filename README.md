@@ -6,6 +6,7 @@ Modo Valle is a free, personal project to compare Spanish household electricity 
 
 - `packages/calculator`: tariff schema and bill calculation (placeholder for now).
 - `apps/mcp`: remote MCP server (planned).
+- `apps/web`: project website (static, built with Vite).
 
 The tariff and retailer data live in a separate repository, `ModoValle/data`.
 
@@ -21,3 +22,15 @@ pnpm format        # format with Prettier
 pnpm format:check  # check formatting
 pnpm test          # run tests with Vitest
 ```
+
+## Website
+
+```sh
+pnpm --filter @modovalle/web dev      # dev server
+pnpm --filter @modovalle/web build    # build to apps/web/dist
+pnpm --filter @modovalle/web preview  # serve the build locally
+```
+
+At build time the website reads `retailers/*.json` from the `main` branch of the public
+[ModoValle/data](https://github.com/ModoValle/data) repository. If that folder does not exist yet
+or cannot be loaded, the build still succeeds and the retailers section shows an empty state.

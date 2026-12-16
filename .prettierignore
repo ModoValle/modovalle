@@ -3,3 +3,7 @@ dist/
 coverage/
 pnpm-lock.yaml
 LICENSE
+
+# Web build output and generated caches
+apps/web/dist/
+apps/web/.vite/
