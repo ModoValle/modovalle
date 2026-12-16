@@ -58,7 +58,7 @@ export const DEREGISTERED_ONLY_NULLABLE_FIELDS = [
   "checked_at",
 ] as const;
 
-/** Retailer schema, ported from El Chispas's pass 1 draft. */
+/** Retailer schema, based on the pass 1 draft. */
 export const Retailer = z
   .looseObject({
     $schema: z.string().optional(),
