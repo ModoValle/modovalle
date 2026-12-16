@@ -284,3 +284,207 @@ describe("CSV converter rules", () => {
     expect(withStatus.missing_columns).toEqual([]);
   });
 });
+
+describe("CSV converter: approved mapping rules", () => {
+  const out = (o: Record<string, string>) => {
+    const r = convertRow(row(o), 2);
+    expect(r.errors).toEqual([]);
+    return r.output as Out;
+  };
+  const header = EXPECTED_COLUMNS.join(",");
+  const csvLine = (o: Record<string, string>) =>
+    EXPECTED_COLUMNS.map((c) => {
+      const v = row(o)[c] ?? "";
+      return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    }).join(",");
+
+  it("stores taxes_included selectable as selectable", () => {
+    const t = out({ taxes_included: "selectable" });
+    expect(t.taxes.prices_include_taxes).toBe("selectable");
+    expect(t.taxes.ex_tax).toBeNull();
+  });
+
+  it("maps regulated_passthrough power to power_pass_through true with null prices", () => {
+    const r = convertRow(
+      row({
+        power_price_p1: "regulated_passthrough",
+        power_price_p2: "regulated_passthrough",
+        power_price_unit: "not_published",
+      }),
+      2,
+    );
+    const t = r.output as Out;
+    expect(r.ok).toBe(true);
+    expect(t.power_pass_through).toBe(true);
+    expect(t.power_price.p1).toBeNull();
+    expect(t.power_price.p2).toBeNull();
+    expect(t.price_notes.some((n) => n.text === "regulated_passthrough")).toBe(false);
+    expect(out({ power_price_p1: "0.1" }).power_pass_through).toBeNull();
+  });
+
+  it("stores a published 0 as null with the note 'published as 0'", () => {
+    const t = out({
+      power_price_p1: "40.15",
+      power_price_p2: "0.000000",
+      power_price_unit: "EUR/kW/year",
+    });
+    expect(t.power_price.p2).toBeNull();
+    expect(t.price_notes).toContainEqual(
+      expect.objectContaining({ field: "/power_price/p2", text: "published as 0" }),
+    );
+  });
+
+  it("stores a fee whose unit is not published with unit unknown", () => {
+    const t = out({ fixed_fee: "3.5", fixed_fee_unit: "not_published", tariff_type: "indexed" });
+    expect(t.fees[0]?.unit).toBe("unknown");
+    expect(t.fees[0]?.amount).toBe(3.5);
+  });
+
+  it("divides prices published in cents by 100 and notes it", () => {
+    const t = out({
+      tariff_type: "time_of_use",
+      energy_periods: "P1P2P3",
+      energy_price_p1: "32.3823",
+      energy_price_p2: "22.8968",
+      energy_price_p3: "25.3866",
+      energy_price_unit: "c.EUR/kWh",
+      power_price_p1: "7.5903",
+      power_price_p2: "0.1987",
+      power_price_unit: "c.EUR/kW",
+      power_price_period: "not_published",
+      unusual: "true",
+      unusual_reason: "reference prices",
+    });
+    expect(t.energy_price_eur_kwh).toEqual({ p1: 0.323823, p2: 0.228968, p3: 0.253866 });
+    expect(t.energy_price_unit).toBe("eur_kwh");
+    expect(t.power_price).toEqual({ unit: "eur_kw_no_period", p1: 0.075903, p2: 0.001987 });
+    expect(t.price_notes.map((n) => n.text)).toContain(
+      'Energy prices published in cents ("c.EUR/kWh"); divided by 100 and stored in EUR/kWh.',
+    );
+    expect(t.price_notes.map((n) => n.text)).toContain(
+      'Power prices published in cents ("c.EUR/kW"); divided by 100 and stored in EUR.',
+    );
+  });
+
+  it("maps field_evidence status=URL to /status", () => {
+    const t = out({ field_evidence: "status=https://example.com/s" });
+    expect(
+      t.evidence.some((e) => e.url === "https://example.com/s" && e.fields.includes("/status")),
+    ).toBe(true);
+  });
+
+  it("never maps 'EUR/kW/30 days' to eur_kw_day and stores it as unknown, unusual, with the literal unit", () => {
+    const t = out({
+      power_price_p1: "2.28",
+      power_price_p2: "0.06",
+      power_price_unit: "EUR/kW/30 days",
+      power_price_period: "not_published",
+      unusual: "false",
+    });
+    expect(t.power_price.unit).toBe("unknown");
+    expect(t.power_price.p1).toBe(2.28);
+    expect(t.unusual).toBe(true);
+    expect(t.unusual_reason).toContain("EUR/kW/30 days");
+    expect(t.price_notes).toContainEqual(
+      expect.objectContaining({
+        field: "/power_price/unit",
+        text: 'Power price unit as published: "EUR/kW/30 days"; stored as unknown, values not converted.',
+      }),
+    );
+    expect(
+      out({ power_price_unit: "EUR/kW/day", power_price_period: "day" }).power_price.unit,
+    ).toBe("eur_kw_day");
+  });
+
+  it("stores a power unit EUR/kWh as unknown, unusual, with the literal unit", () => {
+    const t = out({
+      power_price_p1: "29.7",
+      power_price_unit: "EUR/kWh",
+      power_price_period: "not_published",
+      unusual: "true",
+      unusual_reason: "doubtful power unit",
+    });
+    expect(t.power_price.unit).toBe("unknown");
+    expect(t.unusual_reason).toBe(
+      'doubtful power unit; Power price unit as published ("EUR/kWh") is not a known power unit; stored as unknown',
+    );
+  });
+
+  it("stores an energy unit that is not EUR/kWh as unknown, unusual, values not converted", () => {
+    const t = out({ energy_price_single: "0.217466", energy_price_unit: "EUR/kW (as published)" });
+    expect(t.energy_price_unit).toBe("unknown");
+    expect(t.energy_price_eur_kwh.p1).toBe(0.217466);
+    expect(t.unusual).toBe(true);
+    expect(t.unusual_reason).toContain("EUR/kW (as published)");
+    expect(t.price_notes.some((n) => n.field === "/energy_price_unit")).toBe(true);
+    expect(out({ energy_price_unit: "EUR/kWh" }).energy_price_unit).toBe("eur_kwh");
+    const np = out({ energy_price_unit: "not_published" });
+    expect(np.energy_price_unit).toBeNull();
+    expect(np.not_published).toContain("/energy_price_unit");
+  });
+
+  it("stores a fixed tariff with P1P2P3 energy prices as time_of_use with a note, without flagging it unusual", () => {
+    const t = out({
+      tariff_type: "fixed",
+      energy_periods: "P1P2P3",
+      energy_price_p1: "0.2",
+      energy_price_p2: "0.12",
+      energy_price_p3: "0.09",
+      unusual: "false",
+    });
+    expect(t.pricing_type).toBe("time_of_use");
+    expect(t.unusual).toBe(false);
+    expect(t.price_notes).toContainEqual(
+      expect.objectContaining({
+        field: "/pricing_type",
+        text: 'Published as "fixed", meaning not indexed, but it lists per-period (P1/P2/P3) energy prices; stored as time_of_use.',
+      }),
+    );
+    expect(out({ tariff_type: "fixed" }).pricing_type).toBe("fixed");
+  });
+
+  it("skips unnamed rows without tariff data and keeps unnamed rows with data, name null, id unnamed", () => {
+    const empty = convertRow(
+      row({
+        tariff_name: "not_published",
+        tariff_type: "not_published",
+        energy_periods: "not_published",
+        energy_price_unit: "not_published",
+        notes: "No household tariff published.",
+      }),
+      2,
+    );
+    expect(empty.skipped).toBe(true);
+    const kept = convertRow(
+      row({
+        tariff_name: "not_published",
+        tariff_type: "indexed",
+        energy_periods: "not_published",
+        margin: "0.008 EUR/kWh",
+      }),
+      3,
+    );
+    expect(kept.ok).toBe(true);
+    const t = kept.output as Out;
+    expect(t.name).toBeNull();
+    expect(t.tariff_id).toBe("unnamed");
+    expect(t.not_published).toContain("/name");
+  });
+
+  it("keeps unnamed tariff ids unique per retailer with a numeric suffix", () => {
+    const unnamed = {
+      tariff_name: "not_published",
+      tariff_type: "indexed",
+      margin: "0.008 EUR/kWh",
+    };
+    const csv = [
+      header,
+      csvLine(unnamed),
+      csvLine(unnamed),
+      csvLine({ ...unnamed, retailer_id: "other" }),
+    ].join("\n");
+    const r = convertCsv(csv);
+    expect(r.results.map((x) => x.ok)).toEqual([true, true, true]);
+    expect(r.results.map((x) => x.tariff_id)).toEqual(["unnamed", "unnamed-2", "unnamed"]);
+  });
+});
