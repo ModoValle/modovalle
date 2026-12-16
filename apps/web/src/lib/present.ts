@@ -7,23 +7,33 @@ import type { Retailer } from "./retailers.js";
 export const UNKNOWN = "Unknown";
 
 /**
- * CNMC census scope codes ("Ámbito actuación"), kept exactly as written.
- * N, P and INT FR come from the census legend; the island and city codes are
- * our reading of the usual non-peninsular systems. Unknown codes are shown raw.
+ * Official CNMC census legend for the scope codes ("Ámbito actuación"), in English.
+ * Any code not on this list is shown exactly as written in the census.
  */
 export const SCOPE_MEANINGS: Readonly<Record<string, string>> = {
   N: "National",
   P: "Peninsular",
-  "INT FR": "Interconnection with France",
-  SB: "Balearic Islands",
+  // Lowercase "p" as written in the census, a casing variant of "P".
+  p: "Peninsular",
+  AL: "Alicante",
+  AN: "Andorra",
+  AR: "Aragón",
+  B: "Barcelona",
+  CAT: "Catalonia",
+  GE: "Girona",
+  MU: "Murcia",
+  RI: "La Rioja",
+  T: "Tarragona",
+  V: "Valencian Community",
+  "INT FR": "Exchange with France",
+  SB: "Balearic system",
   GC: "Gran Canaria",
-  TG: "Tenerife",
+  TG: "Tenerife–La Gomera",
   FL: "Fuerteventura–Lanzarote",
   PA: "La Palma",
   HI: "El Hierro",
   CE: "Ceuta",
   ML: "Melilla",
-  p: "Peninsular",
 };
 
 export const UNCLEAR_REASONS: Readonly<Record<string, string>> = {

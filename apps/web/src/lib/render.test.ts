@@ -65,13 +65,28 @@ describe("labels", () => {
 
     const sample = byName(all, "Sample Power");
     expect(membershipLabel(sample).text).toBe("No");
-    expect(areaLabel(sample).text).toBe("Peninsular, Balearic Islands");
+    expect(areaLabel(sample).text).toBe("Peninsular, Balearic system");
 
-    // Unknown scope codes are kept as written in the census.
-    expect(areaLabel(coop).fromCensus).toBe(false);
-    const regional = normaliseRetailer({ id: "r", name: "R", scope: ["V"] });
+    // Regional codes from the official CNMC legend are shown by name.
+    const regional = normaliseRetailer({ id: "r", name: "R", scope: ["V", "CAT"] });
     if (!regional) throw new Error("normalise failed");
-    expect(areaLabel(regional)).toEqual({ text: "V", fromCensus: true });
+    expect(areaLabel(regional)).toEqual({
+      text: "Valencian Community, Catalonia",
+      fromCensus: true,
+    });
+
+    // Codes not on the official legend are kept as written in the census.
+    const unknown = normaliseRetailer({
+      id: "u",
+      name: "U",
+      scope: ["ME", "INTER AND", "CG", "GC: TG"],
+    });
+    if (!unknown) throw new Error("normalise failed");
+    expect(areaLabel(unknown).text).toBe("ME, INTER AND, CG, GC: TG");
+
+    const lower = normaliseRetailer({ id: "l", name: "L", scope: ["p"] });
+    if (!lower) throw new Error("normalise failed");
+    expect(areaLabel(lower).text).toBe("Peninsular");
   });
 });
 
