@@ -11,6 +11,15 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 
 import { createServer } from "./server.js";
 
+/**
+ * MCP responses depend on the request (method, Accept) and must never be cached
+ * by a CDN or shared cache: a cached browser GET was served to MCP clients.
+ */
+const NO_STORE_HEADERS: Record<string, string> = {
+  "Cache-Control": "no-store",
+  Vary: "Accept",
+};
+
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
@@ -84,7 +93,7 @@ export function browserInfoResponse(request: Request): Response {
     headers: {
       ...CORS_HEADERS,
       "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "public, max-age=300",
+      ...NO_STORE_HEADERS,
     },
   });
 }
@@ -92,7 +101,7 @@ export function browserInfoResponse(request: Request): Response {
 /** Handles one MCP request given as a Web Request. */
 export async function handleMcpRequest(request: Request): Promise<Response> {
   if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: CORS_HEADERS });
+    return new Response(null, { status: 204, headers: { ...CORS_HEADERS, ...NO_STORE_HEADERS } });
   }
   if (isBrowserNavigation(request)) {
     return browserInfoResponse(request);
@@ -105,12 +114,15 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
   const response = await transport.handleRequest(request);
   const headers = new Headers(response.headers);
   for (const [k, v] of Object.entries(CORS_HEADERS)) headers.set(k, v);
+  for (const [k, v] of Object.entries(NO_STORE_HEADERS)) headers.set(k, v);
   return new Response(response.body, { status: response.status, headers });
 }
 
 function sendWebResponse(res: ServerResponse, response: Response): void {
   res.statusCode = response.status;
   response.headers.forEach((value, key) => res.setHeader(key, value));
+  // Send headers right away, so SSE streams that start empty still deliver them.
+  res.flushHeaders();
   if (response.body === null) {
     res.end();
     return;
@@ -128,6 +140,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     if (!res.headersSent) {
       res.statusCode = 500;
       res.setHeader("Content-Type", "application/json");
+      for (const [k, v] of Object.entries(NO_STORE_HEADERS)) res.setHeader(k, v);
     }
     res.end(
       JSON.stringify({
