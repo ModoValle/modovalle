@@ -46,18 +46,26 @@ export const EnergyPeriods = z
 export const EnergyPrices = z
   .strictObject({ p1: NullablePrice, p2: NullablePrice, p3: NullablePrice })
   .describe(
-    "EUR/kWh as published. P1 punta, P2 llano, P3 valle (or band 1/2/3 for own_bands). With a single price, only p1 is used and p2/p3 are null.",
+    "Energy prices as published, in the unit given by energy_price_unit (EUR/kWh unless energy_price_unit is unknown). P1 punta, P2 llano, P3 valle (or band 1/2/3 for own_bands). With a single price, only p1 is used and p2/p3 are null.",
+  );
+
+export const EnergyPriceUnit = z
+  .enum(["eur_kwh", "unknown"])
+  .describe(
+    "Unit of energy_price_eur_kwh exactly as published. eur_kwh: EUR/kWh (or cents of EUR/kWh, converted to EUR). unknown: the source prints the energy prices with a unit that is not EUR/kWh and that is not converted; the literal unit is kept in price_notes.",
   );
 
 export const PowerUnit = z
-  .enum(["eur_kw_day", "eur_kw_month", "eur_kw_year", "eur_kw_no_period"])
+  .enum(["eur_kw_day", "eur_kw_month", "eur_kw_year", "eur_kw_no_period", "unknown"])
   .describe(
-    "Unit exactly as published. eur_kw_no_period: the source publishes EUR/kW without a time period (day, month or year); the period is never assumed.",
+    "Unit exactly as published. eur_kw_no_period: the source publishes EUR/kW without a time period (day, month or year); the period is never assumed. unknown: the source publishes a power unit that is none of these (e.g. EUR/kW/30 days or EUR/kWh); it is never converted, and the literal unit is kept in price_notes.",
   );
 
 export const PowerPrices = z
   .strictObject({
-    unit: PowerUnit.nullable().describe("Unit exactly as published; null when not published."),
+    unit: PowerUnit.nullable().describe(
+      "Unit exactly as published; null when not published; unknown when published with a unit outside the enum.",
+    ),
     p1: NullablePrice,
     p2: NullablePrice,
   })
@@ -293,7 +301,10 @@ export const Tariff = z
     $schema: z.string().optional(),
     retailer_id: Slug,
     tariff_id: Slug.describe("Stable slug, unique within the retailer."),
-    name: z.string(),
+    name: z
+      .string()
+      .nullable()
+      .describe("Tariff name as published; null when the retailer publishes no tariff name."),
     url: HttpUrl.nullable().describe("Tariff page."),
     segment: Segment.nullable(),
     access_tariff: z.literal("2.0TD"),
@@ -301,6 +312,11 @@ export const Tariff = z
     pricing_type: PricingType,
     energy_periods: EnergyPeriods,
     energy_price_eur_kwh: EnergyPrices,
+    energy_price_unit: EnergyPriceUnit.nullable()
+      .optional()
+      .describe(
+        "Unit of energy_price_eur_kwh as published: eur_kwh, or unknown when printed with another unit (never converted; literal unit in price_notes). null or absent: unit not published. Optional so files written before this field stay valid.",
+      ),
     power_price: PowerPrices,
     power_pass_through: z
       .boolean()
