@@ -1,6 +1,6 @@
 # modovalle
 
-> modovalle is a free project to compare household electricity tariffs, MCP first. Its data on electricity retailers and tariffs is open under CC BY 4.0 and updated daily.
+> modovalle is a free project to compare Spanish household electricity tariffs, MCP first. Its data on electricity retailers and tariffs is open under CC BY 4.0 and updated daily.
 
 The site is available in Spanish at / and in English at /en/.
 
