@@ -78,10 +78,6 @@ a:focus-visible {
 }
 
 /* Header */
-.site-header {
-  border-bottom: 1px solid var(--fg);
-}
-
 .header-inner {
   display: flex;
   align-items: center;
@@ -176,7 +172,6 @@ main {
 
 /* Footer */
 .site-footer {
-  border-top: 1px solid var(--fg);
   padding-block: 1.25rem 1.5rem;
   font-size: 0.9rem;
   line-height: 1.5;
