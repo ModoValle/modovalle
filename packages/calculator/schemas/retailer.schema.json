@@ -1,0 +1,353 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ModoValle/data/main/schemas/retailer.schema.json",
+  "title": "Modo Valle retailer",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Stable slug of the commercial name; never changes."
+    },
+    "name": {
+      "type": "string"
+    },
+    "tax_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "deregistered"
+      ]
+    },
+    "scope": {
+      "description": "CNMC census scope codes ('Ámbito actuación'), kept raw exactly as the census writes them. N: Nacional (all of Spain). P: Peninsular. p: lowercase 'P' as written in the census (taken as Peninsular). INT FR: Intercambio con Francia. INTER AND: unknown (probably Intercambio con Andorra). SB: Baleares. GC: Gran Canaria. TG: Tenerife. FL: Fuerteventura-Lanzarote. PA: La Palma. HI: El Hierro. CE: Ceuta. ML: Melilla. V, AR, AL, AN, CAT, CG, ME, T: unknown regional or province codes (no legend found). Free text (e.g. 'CAMPRODON LLANARS (GE)': local area Camprodon / Llanars, Girona) is kept raw. Malformed values (e.g. 'GC: TG', 'SB: TG', 'PA: HI', 'SB: CE', colon instead of '; ') are kept raw. N, P and INT FR come from the census page legend; the island/system codes are our reading of the usual non-peninsular electricity systems.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "census_entries": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^R2-[0-9]+$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "deregistered"
+            ]
+          },
+          "registered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deregistered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "status"
+        ],
+        "additionalProperties": {}
+      }
+    },
+    "census_website": {
+      "description": "Raw value from the census, even if not a URL.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "website": {
+      "description": "Real website after redirects.",
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uri"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sells_to_households": {
+      "type": "string",
+      "enum": [
+        "yes",
+        "no",
+        "unclear",
+        "no_public_prices"
+      ]
+    },
+    "unclear_reason": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "website_down",
+            "no_website",
+            "launching",
+            "not_stated"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Only when sells_to_households is unclear; null otherwise."
+    },
+    "prices_url": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uri"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "prices_format": {
+      "description": "html, pdf, image, simulator, none...",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "prices_include_taxes": {
+      "anyOf": [
+        {
+          "type": "boolean",
+          "const": true
+        },
+        {
+          "type": "boolean",
+          "const": false
+        },
+        {
+          "type": "string",
+          "const": "selectable"
+        },
+        {
+          "type": "string",
+          "const": "both"
+        },
+        {
+          "type": "string",
+          "const": "unknown"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "evidence_url": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uri"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "description": "Source URL; null when the evidence has no URL.",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": {}
+      }
+    },
+    "conditions": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "checked_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "requests": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "segments": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "households",
+          "businesses",
+          "communities"
+        ]
+      },
+      "description": "Customer types the retailer sells to according to its own website; [] if unknown. Items are unique.",
+      "uniqueItems": true
+    },
+    "membership_required": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "required": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "fee": {
+              "description": "Membership fee in EUR, if stated.",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "notes": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "required",
+            "fee",
+            "notes"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "For cooperatives that only sell to members. null if unknown or not applicable."
+    },
+    "service_area": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Real service area from the website: null if it sells across all of Spain or unknown; otherwise municipalities/provinces exactly as the website states. When null, consumers fall back to scope."
+    },
+    "accepting_new_customers": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "census_entries",
+    "sells_to_households",
+    "unclear_reason",
+    "checked_at",
+    "segments",
+    "membership_required",
+    "service_area",
+    "accepting_new_customers"
+  ],
+  "additionalProperties": {},
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "sells_to_households": {
+            "const": "unclear"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "unclear_reason": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "unclear_reason": {
+            "const": null
+          }
+        }
+      }
+    }
+  ]
+}

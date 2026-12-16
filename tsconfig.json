@@ -12,6 +12,8 @@
     "packages/*/vitest.config.ts",
     "apps/*/vitest.config.ts",
     "packages/*/src/**/*.test.ts",
-    "apps/*/src/**/*.test.ts"
+    "apps/*/src/**/*.test.ts",
+    "packages/*/scripts/**/*.ts",
+    "packages/*/src/**/*.test-data.ts"
   ]
 }
