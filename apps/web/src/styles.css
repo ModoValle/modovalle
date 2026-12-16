@@ -110,7 +110,6 @@ a:focus-visible {
   display: block;
   width: 2.5rem;
   height: 2.5rem;
-  border: 1px solid var(--fg);
 }
 
 nav ul,

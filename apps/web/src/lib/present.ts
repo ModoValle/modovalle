@@ -23,7 +23,7 @@ export const SCOPE_MEANINGS: Readonly<Record<string, string>> = {
   HI: "El Hierro",
   CE: "Ceuta",
   ML: "Melilla",
-  p: "Peninsular (lowercase “p” as written in the census)",
+  p: "Peninsular",
 };
 
 export const UNCLEAR_REASONS: Readonly<Record<string, string>> = {
@@ -64,8 +64,10 @@ export function pricesLabel(retailer: Retailer): Label {
       return { text: "No public prices", filter: "no" };
     case "unclear":
       return { text: "Unclear", filter: "unclear" };
+    case "no":
+      // Does not sell to households, so publishing household prices does not apply.
+      return { text: "Not applicable", filter: "na" };
     default:
-      // "no" means it does not sell to households, which says nothing about prices.
       return { text: UNKNOWN, filter: "unknown" };
   }
 }
@@ -83,25 +85,25 @@ export function membershipLabel(retailer: Retailer): Label {
   return { text: `Yes${fee}`, filter: "yes" };
 }
 
+/** Region name for a census scope code, or the raw code when its meaning is unknown. */
 export function scopeLabel(code: string): string {
-  const meaning = SCOPE_MEANINGS[code];
-  return meaning ? `${code} (${meaning})` : code;
+  return SCOPE_MEANINGS[code] ?? code;
 }
 
 export interface AreaLabel {
   text: string;
-  /** True when the area comes from the raw CNMC census scope codes. */
-  fromScope: boolean;
+  /** True when the area comes from the CNMC census scope codes. */
+  fromCensus: boolean;
 }
 
 export function areaLabel(retailer: Retailer): AreaLabel {
   if (retailer.serviceArea !== null) {
-    return { text: retailer.serviceArea.join(", "), fromScope: false };
+    return { text: retailer.serviceArea.join(", "), fromCensus: false };
   }
   if (retailer.scope.length > 0) {
-    return { text: retailer.scope.map(scopeLabel).join(", "), fromScope: true };
+    return { text: retailer.scope.map(scopeLabel).join(", "), fromCensus: true };
   }
-  return { text: UNKNOWN, fromScope: false };
+  return { text: UNKNOWN, fromCensus: false };
 }
 
 export const SOURCE_LABELS: Readonly<Record<NonNullable<Retailer["sourceKind"]>, string>> = {

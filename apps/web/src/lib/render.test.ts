@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { areaLabel, membershipLabel, pricesLabel, sellsLabel } from "./present.js";
-import { EMPTY_STATE_TEXT, renderRetailers } from "./render.js";
+import { EMPTY_STATE_TEXT, renderLegend, renderRetailers } from "./render.js";
 import { normaliseRetailer, type RawRetailer, type Retailer } from "./retailers.js";
 
 async function fixtureRetailers(): Promise<Retailer[]> {
@@ -34,7 +34,7 @@ describe("labels", () => {
     expect(pricesLabel(demo).text).toBe("Unclear");
 
     expect(sellsLabel(business).text).toBe("No");
-    expect(pricesLabel(business).text).toBe("Unknown");
+    expect(pricesLabel(business)).toEqual({ text: "Not applicable", filter: "na" });
   });
 
   it("shows Unknown for missing values, never No", () => {
@@ -58,20 +58,20 @@ describe("labels", () => {
     const all = await fixtureRetailers();
     const coop = byName(all, "Example Cooperative");
     expect(membershipLabel(coop).text).toBe("Yes (10 € fee)");
-    expect(areaLabel(coop)).toEqual({ text: "Example Town, Example Village", fromScope: false });
+    expect(areaLabel(coop)).toEqual({ text: "Example Town, Example Village", fromCensus: false });
 
     const energy = byName(all, "Example Energy");
-    expect(areaLabel(energy)).toEqual({ text: "N (National)", fromScope: true });
+    expect(areaLabel(energy)).toEqual({ text: "National", fromCensus: true });
 
     const sample = byName(all, "Sample Power");
     expect(membershipLabel(sample).text).toBe("No");
-    expect(areaLabel(sample).text).toBe("P (Peninsular), SB (Balearic Islands)");
+    expect(areaLabel(sample).text).toBe("Peninsular, Balearic Islands");
 
     // Unknown scope codes are kept as written in the census.
-    expect(areaLabel(coop).fromScope).toBe(false);
+    expect(areaLabel(coop).fromCensus).toBe(false);
     const regional = normaliseRetailer({ id: "r", name: "R", scope: ["V"] });
     if (!regional) throw new Error("normalise failed");
-    expect(areaLabel(regional)).toEqual({ text: "V", fromScope: true });
+    expect(areaLabel(regional)).toEqual({ text: "V", fromCensus: true });
   });
 });
 
@@ -90,7 +90,23 @@ describe("renderRetailers", () => {
     expect(html).toContain("Demo Luz &lt;script&gt;");
     expect(html).not.toContain("<script>");
     expect(html).not.toContain("javascript:");
-    expect(html).toContain("(CNMC scope)");
+    expect(html).toContain("(CNMC census)");
+    expect(html).not.toContain("(CNMC scope)");
+    expect(html).toContain('<option value="na">Not applicable</option>');
     expect(html).toContain('id="retailer-filters" role="search" hidden');
+  });
+});
+
+describe("renderLegend", () => {
+  it("is hidden when there are no retailers", () => {
+    expect(renderLegend({ status: "empty", retailers: [], message: "" })).toBe("");
+    expect(renderLegend({ status: "unavailable", retailers: [], message: "" })).toBe("");
+  });
+
+  it("is shown when there are retailers", async () => {
+    const retailers = await fixtureRetailers();
+    const html = renderLegend({ status: "ok", retailers, message: "" });
+    expect(html).toContain("How to read this list");
+    expect(html).toContain("(CNMC census)");
   });
 });

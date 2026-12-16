@@ -35,7 +35,7 @@ function renderRow(retailer: Retailer): string {
     retailer.sourceUrl !== null && retailer.sourceKind !== null
       ? `<a href="${escapeHtml(retailer.sourceUrl)}" rel="noopener">${SOURCE_LABELS[retailer.sourceKind]}<span class="visually-hidden"> for ${name}</span></a>`
       : "Unknown";
-  const areaNote = area.fromScope ? ' <span class="note">(CNMC scope)</span>' : "";
+  const areaNote = area.fromCensus ? ' <span class="note">(CNMC census)</span>' : "";
   return `<tr data-search="${search}" data-households="${sells.filter}" data-prices="${prices.filter}" data-membership="${membership.filter}">
   <th scope="row">${name}</th>
   <td data-label="Sells to households">${escapeHtml(sells.text)}</td>
@@ -71,6 +71,7 @@ export function renderRetailers(result: LoadResult): string {
       <option value="">All</option>
       <option value="yes">Yes</option>
       <option value="no">No public prices</option>
+      <option value="na">Not applicable</option>
       <option value="unclear">Unclear</option>
       <option value="unknown">Unknown</option>
     </select>
@@ -105,4 +106,37 @@ ${rows}
 </table>
 </div>
 <p class="count" id="retailer-none" hidden>No retailers match these filters.</p>`;
+}
+
+export const LEGEND_HTML = `<details class="legend">
+  <summary>How to read this list</summary>
+  <dl>
+    <dt>Sells to households</dt>
+    <dd>Whether the retailer sells electricity to households, according to its website.</dd>
+    <dt>Publishes prices</dt>
+    <dd>
+      “Yes” means it sells to households and publishes its prices. “No public prices” means it
+      sells to households but does not publish prices on its website. “Not applicable” means the
+      retailer does not sell to households.
+    </dd>
+    <dt>Membership required</dt>
+    <dd>
+      Whether you must become a member to buy, for example in a cooperative. The membership fee is
+      shown when it is stated.
+    </dd>
+    <dt>Area</dt>
+    <dd>
+      The service area stated on the retailer’s website. If the website does not say, the area from
+      the CNMC census is shown instead, marked “(CNMC census)”. Census codes whose meaning is not
+      known are shown as written in the census.
+    </dd>
+    <dt>Unknown</dt>
+    <dd>The value is not known or has not been checked yet. It does not mean “no”.</dd>
+  </dl>
+</details>
+`;
+
+/** The legend is only rendered when the list has retailers. */
+export function renderLegend(result: LoadResult): string {
+  return result.retailers.length === 0 ? "" : LEGEND_HTML;
 }

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { defineConfig, type Plugin } from "vite";
-import { renderRetailers } from "./src/lib/render.js";
+import { renderLegend, renderRetailers } from "./src/lib/render.js";
 import {
   loadRetailers,
   normaliseRetailer,
@@ -9,6 +9,7 @@ import {
 } from "./src/lib/retailers.js";
 
 const PLACEHOLDER = "<!-- retailers -->";
+const LEGEND_PLACEHOLDER = "<!-- legend -->";
 
 /**
  * Loads a local JSON fixture instead of the data repository. Only honoured by
@@ -42,7 +43,10 @@ function retailersPlugin(): Plugin {
       } else {
         result = await loadRetailers();
       }
-      return html.replace(PLACEHOLDER, () => renderRetailers(result));
+      // The legend explains the table columns, so it is only shown when there is data.
+      return html
+        .replace(PLACEHOLDER, () => renderRetailers(result))
+        .replace(LEGEND_PLACEHOLDER, () => renderLegend(result));
     },
   };
 }
