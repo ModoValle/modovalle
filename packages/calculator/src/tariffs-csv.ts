@@ -3,6 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { cleanNote, dedupeReasons, isNoPeriodReason } from "./notes-clean.js";
 import { Tariff } from "./schema/tariff.js";
 import { CURRENT_TAX_RATES_VERSION, getTaxRates } from "./schema/tax-rates.js";
 
@@ -185,17 +186,47 @@ export function nameMentionsPack(name: string, pack: string): boolean {
   return has(slugify(pack));
 }
 
-function powerUnit(
-  u: string | null,
-): "eur_kw_day" | "eur_kw_month" | "eur_kw_year" | "eur_kw_no_period" | null {
-  const t = (u ?? "").toLowerCase();
-  if (!t) return null;
+type PowerUnitValue =
+  "eur_kw_day" | "eur_kw_month" | "eur_kw_year" | "eur_kw_no_period" | "unknown" | null;
+
+/** Published in cents, e.g. "c.EUR/kWh", "c€/kWh", "c.EUR/kW". */
+export function isCentsUnit(u: string | null): boolean {
+  return /^\s*(c\.?\s*(eur|€)|c[eé]nt(imos?)?\b|cents?\b)/i.test(u ?? "");
+}
+
+/** Removes a leading cents marker so the rest of the unit can be recognised. */
+function stripCents(u: string): string {
+  return isCentsUnit(u)
+    ? u.replace(/^\s*(c\.?\s*(?=eur|€)|c[eé]nt(imos?)?\s*(de\s*)?|cents?\s*)/i, "")
+    : u;
+}
+
+/**
+ * Power unit as published. A period word preceded by a number other than 1 (e.g. "30 days")
+ * is not a per-day unit. A published unit outside the known ones is "unknown".
+ */
+function powerUnit(u: string | null): PowerUnitValue {
+  const raw = (u ?? "").trim();
+  if (!raw) return null;
+  const t = stripCents(raw).toLowerCase();
+  if (/(^|[^0-9])(?!1\s*(days?|d[ií]as?)\b)\d+\s*(days|d[ií]as)\b/.test(t)) return "unknown";
   if (/day|d[ií]a/.test(t)) return "eur_kw_day";
-  if (/month|mes/.test(t)) return "eur_kw_month";
+  if (/month|\bmes\b/.test(t)) return "eur_kw_month";
   if (/year|a[ñn]o/.test(t)) return "eur_kw_year";
   // "EUR/kW (no time unit published)": never assume the period.
   if (/no time unit/.test(t) || /^\s*(eur|€)\s*\/\s*kw\s*$/i.test(t)) return "eur_kw_no_period";
-  return null;
+  return "unknown";
+}
+
+type EnergyUnitValue = "eur_kwh" | "unknown" | null;
+
+/** Energy unit as published; "unknown" for a published unit that is not EUR/kWh (never converted). */
+function energyUnit(u: string | null): EnergyUnitValue {
+  const raw = (u ?? "").trim();
+  if (!raw) return null;
+  const t = stripCents(raw).toLowerCase().replace(/\s/g, "");
+  if (/^(eur|€|euros?)\/(kwh|mwh)$/.test(t)) return "eur_kwh";
+  return "unknown";
 }
 
 function parseAvailability(v: string | null): {
@@ -349,6 +380,7 @@ export function convertRow(row: Row, line: number): RowResult {
   const np = (col: string, pointer: string) => {
     if (isNotPublished((row[col] ?? "").trim())) notPublished.add(pointer);
   };
+  const zeroNotes: { field: string; text: string }[] = [];
 
   const evidenceUrl = urlOrNull(val(row, "evidence_url"));
   const checkedAt = val(row, "checked_at");
@@ -361,7 +393,10 @@ export function convertRow(row: Row, line: number): RowResult {
       priceNotes.push({ field: pointer, kind: p.note, text: rawText, source_url: evidenceUrl });
       warnings.push(`${pointer}: "${rawText}" is not a price (${p.note})`);
     }
-    if (p.zero) warnings.push(`${pointer}: published 0 treated as unknown (null)`);
+    if (p.zero) {
+      warnings.push(`${pointer}: published 0 treated as unknown (null)`);
+      zeroNotes.push({ field: pointer, text: "published as 0" });
+    }
     return p.value;
   };
 
@@ -369,7 +404,36 @@ export function convertRow(row: Row, line: number): RowResult {
   const name = val(row, "tariff_name");
   const pack = (row["pack"] ?? "").trim().toLowerCase();
   const isPack = pack !== "" && pack !== "none";
-  if (name === null && isNotPublished((row["tariff_name"] ?? "").trim())) {
+  const unnamed = name === null && isNotPublished((row["tariff_name"] ?? "").trim());
+  np("tariff_name", "/name");
+  const tariffDataColumns = [
+    "tariff_type",
+    "energy_periods",
+    "energy_price_single",
+    "energy_price_p1",
+    "energy_price_p2",
+    "energy_price_p3",
+    "energy_price_unit",
+    "energy_price_notes",
+    "power_price_p1",
+    "power_price_p2",
+    "power_price_unit",
+    "taxes_included",
+    "fixed_fee",
+    "margin",
+    "lock_in",
+    "surplus_offered",
+    "surplus_price",
+    "virtual_battery",
+    "extras",
+  ];
+  const hasTariffData = tariffDataColumns.some((c) => {
+    const v = (row[c] ?? "").trim().toLowerCase();
+    return v !== "" && v !== "not_published" && v !== "none";
+  });
+  // An unnamed row with no published tariff data records that the retailer publishes no
+  // household tariff; an unnamed row with published data becomes a tariff with name null.
+  if (unnamed && !hasTariffData) {
     return {
       line,
       retailer_id: retailerId,
@@ -382,7 +446,9 @@ export function convertRow(row: Row, line: number): RowResult {
       ],
     };
   }
-  let tariffId = name ? slugify(name) : null;
+  // Unnamed tariffs with data get the deterministic id "unnamed"; a numeric suffix is added
+  // on collision within the retailer (see convertCsv).
+  let tariffId = name ? slugify(name) : unnamed ? "unnamed" : null;
   if (tariffId && isPack && !nameMentionsPack(name ?? "", pack)) {
     tariffId = `${tariffId}-${slugify(pack)}`;
   }
@@ -390,7 +456,7 @@ export function convertRow(row: Row, line: number): RowResult {
   // Pricing type
   const typeRaw = (row["tariff_type"] ?? "").trim().toLowerCase();
   np("tariff_type", "/pricing_type");
-  const pricingType = ["fixed", "time_of_use", "indexed", "flat_fee"].includes(typeRaw)
+  let pricingType = ["fixed", "time_of_use", "indexed", "flat_fee"].includes(typeRaw)
     ? typeRaw
     : null;
   if (typeRaw && pricingType === null && !isNotPublished(typeRaw)) {
@@ -411,14 +477,21 @@ export function convertRow(row: Row, line: number): RowResult {
     warnings.push(`energy_periods not recognised: "${periodsRaw}"`);
   }
 
+  np("energy_price_unit", "/energy_price_unit");
   const unitRaw = val(row, "energy_price_unit");
+  const energyPriceUnit = energyUnit(unitRaw);
+  const energyCents = unitRaw !== null && isCentsUnit(unitRaw);
   let factor = 1;
   if (unitRaw && /mwh/i.test(unitRaw)) factor = 0.001;
-  else if (unitRaw && !/kwh/i.test(unitRaw)) {
-    warnings.push(`energy_price_unit not recognised: "${unitRaw}"`);
+  else if (energyCents && energyPriceUnit === "eur_kwh") factor = 0.01;
+  if (energyPriceUnit === "unknown") {
+    warnings.push(
+      `energy_price_unit "${unitRaw}" is not EUR/kWh; stored as unknown, values not converted`,
+    );
   }
+  if (factor === 0.01) warnings.push("energy prices converted from cents to EUR");
   const scale = (v: number | null) => (v === null ? null : factor === 1 ? v : round(v * factor));
-  if (factor !== 1) warnings.push("energy prices converted from EUR/MWh to EUR/kWh");
+  if (factor === 0.001) warnings.push("energy prices converted from EUR/MWh to EUR/kWh");
 
   let p1: number | null;
   let p2: number | null;
@@ -436,6 +509,29 @@ export function convertRow(row: Row, line: number): RowResult {
     }
   }
 
+  if (factor === 0.01) {
+    priceNotes.push({
+      field: "/energy_price_eur_kwh",
+      kind: "other",
+      text:
+        'Energy prices published in cents ("' +
+        unitRaw +
+        '"); divided by 100 and stored in EUR/kWh.',
+      source_url: evidenceUrl,
+    });
+  }
+  if (energyPriceUnit === "unknown") {
+    priceNotes.push({
+      field: "/energy_price_unit",
+      kind: "other",
+      text:
+        'Energy price unit as published: "' +
+        unitRaw +
+        '"; stored as unknown, values not converted.',
+      source_url: evidenceUrl,
+    });
+  }
+
   const notesText = val(row, "energy_price_notes");
   if (notesText) {
     const kind =
@@ -449,10 +545,36 @@ export function convertRow(row: Row, line: number): RowResult {
   }
 
   // Power
-  const pw1 = num("power_price_p1", "/power_price/p1");
-  const pw2 = num("power_price_p2", "/power_price/p2");
+  const passThrough = ["power_price_p1", "power_price_p2"].some(
+    (c) => (row[c] ?? "").trim().toLowerCase() === "regulated_passthrough",
+  );
+  let pw1: number | null;
+  let pw2: number | null;
+  if (passThrough) {
+    // Power billed at the regulated price: passed through at cost, prices are null.
+    pw1 = null;
+    pw2 = null;
+  } else {
+    pw1 = num("power_price_p1", "/power_price/p1");
+    pw2 = num("power_price_p2", "/power_price/p2");
+  }
   np("power_price_unit", "/power_price/unit");
-  let pwUnit = powerUnit(val(row, "power_price_unit"));
+  const pwUnitRaw = val(row, "power_price_unit");
+  const powerCents = pwUnitRaw !== null && isCentsUnit(pwUnitRaw);
+  let pwUnit: PowerUnitValue = powerUnit(pwUnitRaw);
+  if (powerCents) {
+    const d = (v: number | null) => (v === null ? null : round(v / 100));
+    pw1 = d(pw1);
+    pw2 = d(pw2);
+    warnings.push("power prices converted from cents to EUR");
+    priceNotes.push({
+      field: "/power_price",
+      kind: "other",
+      text:
+        'Power prices published in cents ("' + pwUnitRaw + '"); divided by 100 and stored in EUR.',
+      source_url: evidenceUrl,
+    });
+  }
   // Optional power_price_period column (day/month/year/not_published), never assumed.
   const periodRaw = (row["power_price_period"] ?? "").trim().toLowerCase();
   const periodUnit = { day: "eur_kw_day", month: "eur_kw_month", year: "eur_kw_year" }[
@@ -475,19 +597,38 @@ export function convertRow(row: Row, line: number): RowResult {
   } else if (periodRaw && !isNotPublished(periodRaw)) {
     warnings.push('power_price_period not recognised: "' + periodRaw + '"');
   }
+  if (pwUnit === "unknown") {
+    warnings.push(
+      'power_price_unit "' + pwUnitRaw + '" is not a known power unit; stored as unknown',
+    );
+    priceNotes.push({
+      field: "/power_price/unit",
+      kind: "other",
+      text:
+        'Power price unit as published: "' +
+        pwUnitRaw +
+        '"; stored as unknown, values not converted.',
+      source_url: evidenceUrl,
+    });
+  }
 
   // Taxes
   const taxRaw = (row["taxes_included"] ?? "").trim().toLowerCase();
   np("taxes_included", "/taxes/prices_include_taxes");
-  let pricesIncludeTaxes: boolean | "both" | null = null;
+  let pricesIncludeTaxes: boolean | "both" | "selectable" | null = null;
   if (taxRaw === "true") pricesIncludeTaxes = true;
   else if (taxRaw === "false") pricesIncludeTaxes = false;
   else if (taxRaw === "both") pricesIncludeTaxes = "both";
+  else if (taxRaw === "selectable") pricesIncludeTaxes = "selectable";
   else if (taxRaw && !isNotPublished(taxRaw))
     warnings.push(`taxes_included not recognised: "${taxRaw}"`);
   const publishedExTax = pricesIncludeTaxes === false || pricesIncludeTaxes === "both";
 
   const energyBlock = { p1, p2, p3 };
+  const hasPowerPrice = pw1 !== null || pw2 !== null;
+  // Without a published power price there is no power price to flag, and the schema requires
+  // eur_kw_no_period to be flagged unusual; the unit is stored as null instead.
+  if (pwUnit === "eur_kw_no_period" && !hasPowerPrice) pwUnit = null;
   const powerBlock = { unit: pwUnit, p1: pw1, p2: pw2 };
   let exTax: unknown = null;
   let derived = false;
@@ -525,6 +666,7 @@ export function convertRow(row: Row, line: number): RowResult {
       name: "fixed fee",
       kind: pricingType === "indexed" ? "management_fee" : "service_fee",
       amount: parseNumber(feeRaw).value,
+      // A fee unit that is not published, empty or not recognised is "unknown".
       unit: feeUnit(val(row, "fixed_fee_unit")),
       includes_taxes: publishedExTax ? false : pricesIncludeTaxes === true ? true : null,
       optional: null,
@@ -550,7 +692,11 @@ export function convertRow(row: Row, line: number): RowResult {
               (perKwh[0]![2]!.toLowerCase() === "mwh" ? 1000 : 1),
           )
         : null;
-    const text = [marginRaw ? `margin: ${marginRaw}` : null, notesText].filter(Boolean).join(" | ");
+    // An explicit published margin of 0 is stored as the number 0; its literal quote stays in notes.
+    const marginZero = marginRaw !== null && /^0+(?:[.,]0+)?$/.test(marginRaw.trim());
+    const text = [marginRaw && !marginZero ? `margin: ${marginRaw}` : null, notesText]
+      .filter(Boolean)
+      .join(" | ");
     const idxText = (text + " " + (name ?? "")).toUpperCase();
     indexed = {
       index: idxText.includes("PVPC")
@@ -560,10 +706,10 @@ export function convertRow(row: Row, line: number): RowResult {
           : text
             ? "other"
             : null,
-      margin_eur_kwh: marginKwh,
+      margin_eur_kwh: marginZero ? 0 : marginKwh,
       formula_text: text || null,
     };
-    if (marginRaw && marginKwh === null) {
+    if (marginRaw && marginKwh === null && !marginZero) {
       warnings.push(`margin "${marginRaw}" is not per kWh; kept in formula_text`);
     }
   }
@@ -677,16 +823,73 @@ export function convertRow(row: Row, line: number): RowResult {
     break;
   }
 
+  // Extras whose cost text is the CSV token not_published: neutral text instead.
+  for (const x of extras) {
+    if (x.cost && x.cost.text) {
+      x.cost.text = x.cost.text.replace(/\bnot_published\b/g, "not published");
+    }
+  }
+
+  // Conditional extras whose condition is not published: neutral text instead of the CSV token.
+  for (const x of extras) {
+    if (x.mode === "conditional" && x.condition !== null && isNotPublished(x.condition.trim())) {
+      x.condition = "Condition not published.";
+    }
+  }
+
   const conditions =
     [val(row, "validity_text"), val(row, "notes")].filter(Boolean).join(" | ") || null;
 
+  // Published as "fixed" (meaning not indexed) but lists per-period energy prices: time_of_use.
+  if (pricingType === "fixed" && energyPeriods === "p1p2p3") {
+    pricingType = "time_of_use";
+    priceNotes.push({
+      field: "/pricing_type",
+      kind: "other",
+      text: 'Published as "fixed", meaning not indexed, but it lists per-period (P1/P2/P3) energy prices; stored as time_of_use.',
+      source_url: evidenceUrl,
+    });
+  }
+
+  // Published 0 stored as null, with a note on the field.
+  for (const z of zeroNotes) {
+    priceNotes.push({ field: z.field, kind: "other", text: z.text, source_url: evidenceUrl });
+  }
+
   let unusual = parseBool(val(row, "unusual"));
   let unusualReason = unusual === true ? val(row, "unusual_reason") : null;
-  if (pwUnit === "eur_kw_no_period") {
+  // A source reason about a missing power period does not apply when no power price is published.
+  if (unusualReason && !hasPowerPrice && pwUnit === "eur_kw_no_period") {
+    const kept = unusualReason
+      .split(";")
+      .map((x) => x.trim())
+      .filter((x) => x && !isNoPeriodReason(x));
+    unusualReason = kept.length ? kept.join("; ") : null;
+    if (!unusualReason && unusual === true && !val(row, "unusual_reason")) unusual = false;
+  }
+  if (pwUnit === "eur_kw_no_period" && hasPowerPrice) {
     const reason = "Power price published in EUR/kW without a time period";
     unusual = true;
     unusualReason =
       unusualReason && !unusualReason.includes(reason) ? `${unusualReason}; ${reason}` : reason;
+  }
+
+  const flagUnusual = (reason: string) => {
+    unusual = true;
+    unusualReason =
+      unusualReason && !unusualReason.includes(reason) ? unusualReason + "; " + reason : reason;
+  };
+  if (pwUnit === "unknown") {
+    flagUnusual(
+      'Power price unit as published ("' +
+        pwUnitRaw +
+        '") is not a known power unit; stored as unknown',
+    );
+  }
+  if (energyPriceUnit === "unknown") {
+    flagUnusual(
+      'Energy price unit as published ("' + unitRaw + '") is not EUR/kWh; stored as unknown',
+    );
   }
 
   // Optional status column (active/unknown). Without it, or when empty, status is unknown.
@@ -737,6 +940,27 @@ export function convertRow(row: Row, line: number): RowResult {
   const tls = val(row, "tls_note");
   if (tls && evidence[0]) evidence[0].quote = `tls_note: ${tls}`;
 
+  const cleanedConditions = cleanNote(conditions);
+  const cleanedNotes = priceNotes
+    .map((n) => ({ ...n, text: cleanNote(n.text) }))
+    .filter((n): n is typeof n & { text: string } => n.text !== null);
+  if (indexed && typeof indexed === "object") {
+    const idx = indexed as { formula_text: string | null };
+    idx.formula_text = cleanNote(idx.formula_text);
+  }
+  const discountNote = "The page does not state whether the default prices include a discount.";
+  let flagDiscount = false;
+  if (cleanedConditions && cleanedConditions.includes(discountNote)) flagDiscount = true;
+  const cleanedReason = dedupeReasons(cleanNote(unusualReason));
+  if (flagDiscount) {
+    unusual = true;
+    unusualReason = dedupeReasons(
+      cleanedReason && !cleanedReason.includes(discountNote)
+        ? cleanedReason + "; " + discountNote
+        : (cleanedReason ?? discountNote),
+    );
+  }
+
   const doc = {
     $schema: "https://raw.githubusercontent.com/ModoValle/data/main/schemas/tariff.schema.json",
     retailer_id: retailerId,
@@ -749,8 +973,9 @@ export function convertRow(row: Row, line: number): RowResult {
     pricing_type: pricingType,
     energy_periods: energyPeriods,
     energy_price_eur_kwh: energyBlock,
+    energy_price_unit: energyPriceUnit,
     power_price: powerBlock,
-    power_pass_through: null,
+    power_pass_through: passThrough ? true : null,
     taxes: {
       prices_include_taxes: pricesIncludeTaxes,
       includes_vat: pricesIncludeTaxes === true ? true : publishedExTax ? false : null,
@@ -765,7 +990,7 @@ export function convertRow(row: Row, line: number): RowResult {
     fees,
     flat_fee: flatFee,
     indexed,
-    price_notes: priceNotes,
+    price_notes: cleanedNotes,
     intro_offer: introOffer,
     lock_in: { permanence, duration_months: duration, exit_penalty: exitPenalty },
     surplus_compensation: {
@@ -794,9 +1019,9 @@ export function convertRow(row: Row, line: number): RowResult {
     },
     extras,
     bundle,
-    conditions,
+    conditions: cleanedConditions,
     unusual,
-    unusual_reason: unusualReason,
+    unusual_reason: flagDiscount ? unusualReason : cleanedReason,
     valid_from: date(val(row, "valid_from")),
     valid_to: date(val(row, "valid_until")),
     checked_at: checkedAt,
@@ -851,6 +1076,8 @@ export const FIELD_POINTERS: Record<string, string> = {
   surplus_availability: "/surplus_compensation/availability",
   pack: "/bundle",
   pack_base_tariff: "/bundle/base_tariff_name",
+  status: "/status",
+  energy_price_unit: "/energy_price_unit",
   unusual: "/unusual",
   unusual_reason: "/unusual_reason",
   energy_price_notes: "/price_notes",
@@ -896,6 +1123,25 @@ export function convertCsv(text: string): {
         r.warnings.push(`tariff_id made unique with the pack suffix: ${alt}`);
         key = `${r.retailer_id}/${alt}`;
       }
+    }
+    // Unnamed tariffs: "unnamed", then "unnamed-2", "unnamed-3", ... in CSV order.
+    if (seen.has(key) && r.tariff_id === "unnamed") {
+      let n = 2;
+      while (
+        results.some(
+          (o) => o !== r && o.retailer_id === r.retailer_id && o.tariff_id === `unnamed-${n}`,
+        ) ||
+        seen.has(`${r.retailer_id}/unnamed-${n}`)
+      ) {
+        n++;
+      }
+      const alt = `unnamed-${n}`;
+      r.tariff_id = alt;
+      if (r.output && typeof r.output === "object") {
+        (r.output as { tariff_id: string }).tariff_id = alt;
+      }
+      r.warnings.push(`tariff_id made unique with a numeric suffix: ${alt}`);
+      key = `${r.retailer_id}/${alt}`;
     }
     if (seen.has(key)) {
       r.ok = false;
