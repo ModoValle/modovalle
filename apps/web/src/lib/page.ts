@@ -70,6 +70,7 @@ export function renderPage(locale: Locale, result: LoadResult): string {
     <link rel="alternate" hreflang="x-default" href="/" />
     <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>

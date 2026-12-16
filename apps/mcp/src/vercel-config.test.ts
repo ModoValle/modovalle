@@ -49,4 +49,11 @@ describe("Vercel output routing", () => {
     expect(host).toBeGreaterThanOrEqual(0);
     expect(host).toBeLessThan(fs);
   });
+
+  it("serves the MCP robots.txt on the MCP host only", () => {
+    expect(routeBeforeFilesystem("mcp.modovalle.app", "/robots.txt")).toBe("/mcp-robots.txt");
+    for (const host of ["modovalle.app", "www.modovalle.app", "modovalle.vercel.app"]) {
+      expect(routeBeforeFilesystem(host, "/robots.txt")).toBeNull();
+    }
+  });
 });

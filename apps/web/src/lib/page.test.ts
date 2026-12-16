@@ -127,6 +127,14 @@ describe("renderPage", () => {
     }
   });
 
+  it("links the apple touch icon in the head, in both locales", () => {
+    for (const locale of LOCALES) {
+      expect(renderPage(locale, empty)).toContain(
+        '<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />',
+      );
+    }
+  });
+
   it("has the same keys in both locales", () => {
     expect(Object.keys(STRINGS.es).sort()).toEqual(Object.keys(STRINGS.en).sort());
   });

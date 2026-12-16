@@ -4,6 +4,7 @@
  * - On host mcp.modovalle.app, the root path `/` is rewritten to the MCP function.
  * - On every other host (modovalle.app, www, modovalle.vercel.app, previews), `/`
  *   keeps serving the static website.
+ * - On host mcp.modovalle.app, `/robots.txt` is rewritten to the static `/mcp-robots.txt`.
  * - `/mcp` reaches the MCP function on every host as an internal fallback; it is
  *   not advertised.
  */
@@ -21,6 +22,12 @@ export const vercelOutputConfig: VercelOutputConfig = {
       src: "^/$",
       has: [{ type: "host", value: MCP_HOST }],
       dest: "/mcp",
+    },
+    // The MCP host serves its own robots.txt (allow all, no sitemap) instead of the website's.
+    {
+      src: "^/robots[.]txt$",
+      has: [{ type: "host", value: MCP_HOST }],
+      dest: "/mcp-robots.txt",
     },
     { handle: "filesystem" },
   ],
