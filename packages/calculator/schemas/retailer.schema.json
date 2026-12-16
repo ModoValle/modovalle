@@ -333,6 +333,13 @@
         "boolean",
         "null"
       ]
+    },
+    "sells_gas": {
+      "description": "Whether the retailer also sells gas: true, false, or null when unknown. Optional: omitted when not collected.",
+      "type": [
+        "boolean",
+        "null"
+      ]
     }
   },
   "required": [

@@ -13,7 +13,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "gen:schemas": "pnpm --filter @modovalle/calculator gen:schemas"
+    "gen:schemas": "pnpm --filter @modovalle/calculator gen:schemas",
+    "validate:data": "tsx packages/calculator/scripts/validate-data.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -369,3 +369,29 @@ describe("generated JSON schemas", () => {
     );
   });
 });
+
+describe("sells_gas", () => {
+  it("is optional, so retailers without it still validate", () => {
+    expect("sells_gas" in exampleRetailer).toBe(false);
+    expect(Retailer.safeParse(exampleRetailer).success).toBe(true);
+  });
+
+  it("accepts true, false and null (unknown)", () => {
+    for (const value of [true, false, null]) {
+      expect(Retailer.safeParse({ ...exampleRetailer, sells_gas: value }).success).toBe(true);
+    }
+  });
+
+  it("rejects other values, including the string unknown", () => {
+    for (const value of ["unknown", "true", "yes", 0, 1]) {
+      expect(Retailer.safeParse({ ...exampleRetailer, sells_gas: value }).success).toBe(false);
+    }
+  });
+
+  it("generated JSON Schema: optional boolean or null", () => {
+    const schema = buildJsonSchemas()["retailer.schema.json"];
+    const properties = schema.properties as Record<string, { type?: unknown }>;
+    expect(properties.sells_gas?.type).toEqual(["boolean", "null"]);
+    expect(schema.required).not.toContain("sells_gas");
+  });
+});

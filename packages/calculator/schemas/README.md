@@ -34,6 +34,7 @@ Port of El Chispas's pass 1 draft. Required: `id`, `name`, `census_entries`, `se
 | `membership_required`     | `{ required, fee, notes }` or `null`.                                                                                    |
 | `service_area`            | Real area from the website; `null` = all of Spain or unknown, then fall back to `scope`.                                 |
 | `accepting_new_customers` | `true`, `false` or `null`.                                                                                               |
+| `sells_gas`               | Optional. Whether the retailer also sells gas: `true`, `false` or `null` (unknown).                                      |
 | `checked_at`              | Top-level ISO date-time with offset; `null` only when `status` is `deregistered`.                                        |
 | `evidence[]`              | `{ url?, checked_at?, note? }`; `url` is a URL or `null`; `checked_at`, when present, is an ISO date-time with offset.   |
 
