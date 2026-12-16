@@ -23,18 +23,19 @@ with the Zod schemas to get every check.
 Port of El Chispas's pass 1 draft. Required: `id`, `name`, `census_entries`, `sells_to_households`,
 `unclear_reason`, `checked_at`, `segments`, `membership_required`, `service_area`, `accepting_new_customers`.
 
-| Field                     | Meaning                                                                                                                |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `id`                      | Stable slug of the commercial name.                                                                                    |
-| `scope`                   | CNMC census scope codes, kept raw (see legend below).                                                                  |
-| `census_entries[]`        | `{ code: "R2-…", status, registered_at, deregistered_at }`.                                                            |
-| `sells_to_households`     | `yes`, `no`, `unclear`, `no_public_prices`.                                                                            |
-| `unclear_reason`          | `website_down`, `no_website`, `launching`, `not_stated`; only when `unclear`, else `null`.                             |
-| `segments`                | Unique items of `households`, `businesses`, `communities`; `[]` if unknown.                                            |
-| `membership_required`     | `{ required, fee, notes }` or `null`.                                                                                  |
-| `service_area`            | Real area from the website; `null` = all of Spain or unknown, then fall back to `scope`.                               |
-| `accepting_new_customers` | `true`, `false` or `null`.                                                                                             |
-| `evidence[]`              | `{ url?, checked_at?, note? }`; `url` is a URL or `null`; `checked_at`, when present, is an ISO date-time with offset. |
+| Field                     | Meaning                                                                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `id`                      | Stable slug of the commercial name.                                                                                      |
+| `scope`                   | CNMC census scope codes, kept raw (see legend below).                                                                    |
+| `census_entries[]`        | `{ code: "R2-…", status, registered_at, deregistered_at }`.                                                              |
+| `sells_to_households`     | `yes`, `no`, `unclear`, `no_public_prices`; `null` only when `status` is `deregistered`.                                 |
+| `unclear_reason`          | `website_down`, `no_website`, `launching`, `not_stated`; only when `unclear`, else `null`.                               |
+| `segments`                | Unique items of `households`, `businesses`, `communities`; `[]` if unknown; `null` only when `status` is `deregistered`. |
+| `membership_required`     | `{ required, fee, notes }` or `null`.                                                                                    |
+| `service_area`            | Real area from the website; `null` = all of Spain or unknown, then fall back to `scope`.                                 |
+| `accepting_new_customers` | `true`, `false` or `null`.                                                                                               |
+| `checked_at`              | Top-level ISO date-time with offset; `null` only when `status` is `deregistered`.                                        |
+| `evidence[]`              | `{ url?, checked_at?, note? }`; `url` is a URL or `null`; `checked_at`, when present, is an ISO date-time with offset.   |
 
 Scope legend: N Nacional; P Peninsular; p lowercase P (taken as Peninsular); INT FR Intercambio con Francia;
 INTER AND unknown (probably Intercambio con Andorra); SB Baleares; GC Gran Canaria; TG Tenerife;

@@ -114,13 +114,21 @@
       ]
     },
     "sells_to_households": {
-      "type": "string",
-      "enum": [
-        "yes",
-        "no",
-        "unclear",
-        "no_public_prices"
-      ]
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "yes",
+            "no",
+            "unclear",
+            "no_public_prices"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null only for deregistered retailers, which only carry census data."
     },
     "unclear_reason": {
       "anyOf": [
@@ -231,9 +239,17 @@
       ]
     },
     "checked_at": {
-      "type": "string",
-      "format": "date-time",
-      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "When the retailer data was last checked; null only for deregistered retailers."
     },
     "requests": {
       "type": "integer",
@@ -241,15 +257,22 @@
       "maximum": 9007199254740991
     },
     "segments": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "enum": [
-          "households",
-          "businesses",
-          "communities"
-        ]
-      },
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "households",
+              "businesses",
+              "communities"
+            ]
+          }
+        },
+        {
+          "type": "null"
+        }
+      ],
       "description": "Customer types the retailer sells to according to its own website; [] if unknown. Items are unique.",
       "uniqueItems": true
     },
@@ -345,6 +368,31 @@
         "properties": {
           "unclear_reason": {
             "const": null
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "deregistered"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "else": {
+        "properties": {
+          "sells_to_households": {
+            "type": "string"
+          },
+          "segments": {
+            "type": "array"
+          },
+          "checked_at": {
+            "type": "string"
           }
         }
       }
