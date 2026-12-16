@@ -20,7 +20,7 @@ with the Zod schemas to get every check.
 
 ## Retailer (`retailer.schema.json`)
 
-Port of El Chispas's pass 1 draft. Required: `id`, `name`, `census_entries`, `sells_to_households`,
+Based on the pass 1 draft. Required: `id`, `name`, `census_entries`, `sells_to_households`,
 `unclear_reason`, `checked_at`, `segments`, `membership_required`, `service_area`, `accepting_new_customers`.
 
 | Field                     | Meaning                                                                                                                  |

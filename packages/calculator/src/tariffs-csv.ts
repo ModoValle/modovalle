@@ -1,4 +1,4 @@
-// Converts El Chispas's research/tariffs-raw.csv into tariffs/<retailer_id>/<tariff_id>.json,
+// Converts the research CSV into tariffs/<retailer_id>/<tariff_id>.json,
 // validated against the tariff schema. retailer-level columns (sells_gas) are reported, not stored.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
