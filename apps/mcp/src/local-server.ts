@@ -1,6 +1,7 @@
 /**
  * Local HTTP server for development and the end-to-end test.
- * Serves the MCP endpoint at /mcp, and optionally the built website from a directory.
+ * Serves the MCP endpoint at /mcp (and at / when the Host header is mcp.modovalle.app),
+ * and optionally the built website from a directory.
  *
  * Usage: tsx src/local-server.ts [--port 8787] [--static ../web/dist]
  */
@@ -9,7 +10,7 @@ import { stat } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
 
-import handler from "./http.js";
+import handler, { MCP_HOST } from "./http.js";
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -28,7 +29,10 @@ export function startLocalServer(options: { port?: number; staticDir?: string } 
   const staticDir = options.staticDir ? resolve(options.staticDir) : undefined;
   const server = createServer((req, res) => {
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
-    if (path === "/mcp" || path === "/mcp/") {
+    // Mirrors the Vercel routing: /mcp on every host, and / on host mcp.modovalle.app.
+    const host = (req.headers.host ?? "").split(":")[0]?.toLowerCase();
+    const mcpHostRoot = host === MCP_HOST && (path === "/" || path === "");
+    if (path === "/mcp" || path === "/mcp/" || mcpHostRoot) {
       void handler(req, res);
       return;
     }

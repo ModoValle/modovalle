@@ -21,7 +21,7 @@ The site is available in Spanish at / and in English at /en/.
 
 ## MCP
 
-- MCP server: https://mcp.modovalle.app/mcp
+- MCP server: https://mcp.modovalle.app
 - Transport: Streamable HTTP. No authentication. Read-only.
 - The server answers from a snapshot of ModoValle/data main bundled at deploy time. `dataset_info` returns the bundled commit (`data_commit`) and its date (`data_date`).
 - Tools:

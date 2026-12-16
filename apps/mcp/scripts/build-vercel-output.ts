@@ -14,6 +14,8 @@ import { build } from "esbuild";
 import { cp, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
+import { vercelOutputConfig } from "./vercel-config.js";
+
 const here = import.meta.dirname;
 const mcpRoot = resolve(here, "..");
 const webRoot = resolve(mcpRoot, "../web");
@@ -74,16 +76,6 @@ await writeFile(
   ) + "\n",
 );
 
-await writeFile(
-  resolve(output, "config.json"),
-  JSON.stringify(
-    {
-      version: 3,
-      routes: [{ handle: "filesystem" }],
-    },
-    null,
-    2,
-  ) + "\n",
-);
+await writeFile(resolve(output, "config.json"), JSON.stringify(vercelOutputConfig, null, 2) + "\n");
 
 console.log(`[modovalle] vercel: wrote ${output}`);

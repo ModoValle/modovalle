@@ -54,10 +54,48 @@ export async function toWebRequest(req: IncomingMessage): Promise<Request> {
   return new Request(url, init);
 }
 
+export const MCP_PUBLIC_URL = "https://mcp.modovalle.app";
+/** Host on which the MCP endpoint is served at the root path. */
+export const MCP_HOST = "mcp.modovalle.app";
+
+/**
+ * A GET from a plain browser (Accept includes text/html) gets a short description
+ * instead of the transport's error. MCP clients open GET streams with
+ * Accept: text/event-stream, which still goes to the transport.
+ */
+export function isBrowserNavigation(request: Request): boolean {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  const accept = request.headers.get("accept") ?? "";
+  return accept.includes("text/html") && !accept.includes("text/event-stream");
+}
+
+export function browserInfoResponse(request: Request): Response {
+  const body = {
+    name: "modovalle MCP server",
+    endpoint: MCP_PUBLIC_URL,
+    transport: "Streamable HTTP",
+    message:
+      "This is a Model Context Protocol (MCP) endpoint using the Streamable HTTP transport. Send MCP requests with POST. It is read-only and needs no authentication.",
+    website: "https://modovalle.app",
+    llms_txt: "https://modovalle.app/llms.txt",
+  };
+  return new Response(request.method === "HEAD" ? null : JSON.stringify(body, null, 2) + "\n", {
+    status: 200,
+    headers: {
+      ...CORS_HEADERS,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+    },
+  });
+}
+
 /** Handles one MCP request given as a Web Request. */
 export async function handleMcpRequest(request: Request): Promise<Response> {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+  if (isBrowserNavigation(request)) {
+    return browserInfoResponse(request);
   }
   const server = createServer();
   const transport = new WebStandardStreamableHTTPServerTransport({

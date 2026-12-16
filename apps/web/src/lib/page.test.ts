@@ -94,7 +94,7 @@ describe("renderPage", () => {
       expect(html).toContain(`aria-label="${t.copyMcpUrl}"`);
       expect(html).not.toMatch(/Próximamente|Coming soon/);
     }
-    expect(MCP_URL).toBe("https://mcp.modovalle.app/mcp");
+    expect(MCP_URL).toBe("https://mcp.modovalle.app");
   });
 
   it("puts the licence, the daily update and the disclaimer in the footer", () => {

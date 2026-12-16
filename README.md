@@ -5,7 +5,7 @@ Modo Valle is a free, personal project to compare Spanish household electricity 
 ## Layout
 
 - `packages/calculator`: tariff schema and bill calculation (placeholder for now).
-- `apps/mcp`: remote MCP server (Streamable HTTP, served at `/mcp`) and the build-time data bundle.
+- `apps/mcp`: remote MCP server (Streamable HTTP, served at `https://mcp.modovalle.app`) and the build-time data bundle.
 - `apps/web`: project website (static, built with Vite).
 
 The tariff and retailer data live in a separate repository, `ModoValle/data`.
@@ -32,15 +32,20 @@ pnpm --filter @modovalle/web preview  # serve the build locally
 ```
 
 At build time the website and the MCP server read one data bundle, written by
-`apps/mcp/scripts/bundle-data.ts`. The script resolves the latest commit of `main` in the public
-[ModoValle/data](https://github.com/ModoValle/data) repository, downloads the repository at exactly
+`apps/mcp/scripts/bundle-data.ts`. The script resolves the data commit: `MODOVALLE_DATA_REF` when the deploy workflow sets it
+(to the latest commit of ModoValle/data `main`, resolved with `git ls-remote`), otherwise the
+latest commit of `main` in the public [ModoValle/data](https://github.com/ModoValle/data)
+repository, downloads the repository at exactly
 that commit and stores every `retailers/*.json` file together with the commit SHA and its commit
 date. If the data cannot be downloaded, the build fails.
 
 ## MCP server
 
-The remote MCP server is a stateless Streamable HTTP endpoint at `/mcp`, deployed in the same
-Vercel project as the website. It is read-only and needs no authentication.
+The remote MCP server is a stateless Streamable HTTP endpoint at `https://mcp.modovalle.app`,
+deployed in the same Vercel project as the website. On the host `mcp.modovalle.app`, the root
+path `/` is routed to the MCP function; on the other hosts `/` serves the website. `/mcp` also
+reaches the function on every host as an internal fallback. A browser GET returns a short JSON
+description of the endpoint. It is read-only and needs no authentication.
 
 - `search_retailers`: search by name or tax id (case- and accent-insensitive), with filters for
   `sells_to_households` (`yes`, `no_public_prices`, `no`, `unclear`) and `status` (`active`,

@@ -158,3 +158,92 @@ describe("MCP over Streamable HTTP (end to end)", () => {
     expect(response.status).toBe(404);
   });
 });
+
+async function rawRequest(
+  url: string,
+  options: { method?: string; host?: string; accept?: string; body?: string } = {},
+): Promise<{ status: number; contentType: string; body: string }> {
+  const { request } = await import("node:http");
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const req = request(
+      {
+        hostname: target.hostname,
+        port: target.port,
+        path: target.pathname,
+        method: options.method ?? "GET",
+        headers: {
+          ...(options.host ? { host: options.host } : {}),
+          ...(options.accept ? { accept: options.accept } : {}),
+          ...(options.body ? { "content-type": "application/json" } : {}),
+        },
+      },
+      (res) => {
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk: string) => (body += chunk));
+        res.on("end", () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            contentType: String(res.headers["content-type"] ?? ""),
+            body,
+          }),
+        );
+      },
+    );
+    req.on("error", reject);
+    if (options.body) req.write(options.body);
+    req.end();
+  });
+}
+
+const BROWSER_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+
+describe("host routing and browser GET (local server mirrors Vercel routing)", () => {
+  it("answers a browser GET on mcp.modovalle.app/ with a JSON description", async () => {
+    const res = await rawRequest(baseUrl + "/", {
+      host: "mcp.modovalle.app",
+      accept: BROWSER_ACCEPT,
+    });
+    expect(res.status).toBe(200);
+    expect(res.contentType).toContain("application/json");
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    expect(body.endpoint).toBe("https://mcp.modovalle.app");
+    expect(body.website).toBe("https://modovalle.app");
+    expect(String(body.transport)).toContain("Streamable HTTP");
+  });
+
+  it("answers a browser GET on /mcp with the same description", async () => {
+    const res = await rawRequest(baseUrl + "/mcp", { accept: BROWSER_ACCEPT });
+    expect(res.status).toBe(200);
+    expect((JSON.parse(res.body) as { endpoint: string }).endpoint).toBe(
+      "https://mcp.modovalle.app",
+    );
+  });
+
+  it("serves MCP POST on mcp.modovalle.app/", async () => {
+    const res = await rawRequest(baseUrl + "/", {
+      method: "POST",
+      host: "mcp.modovalle.app",
+      accept: "application/json, text/event-stream",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "dataset_info", arguments: {} },
+      }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.body).toContain("data_commit");
+  });
+
+  it("does not serve MCP POST at / on other hosts", async () => {
+    const res = await rawRequest(baseUrl + "/", {
+      method: "POST",
+      host: "modovalle.app",
+      accept: "application/json, text/event-stream",
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    expect(res.status).toBe(404);
+  });
+});

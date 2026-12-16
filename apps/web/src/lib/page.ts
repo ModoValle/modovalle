@@ -5,7 +5,7 @@ import { countReviewed, DATA_REPO_URL, type LoadResult } from "./retailers.js";
 const DATA_LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";
 
 /** Public URL of the remote MCP server. */
-export const MCP_URL = "https://mcp.modovalle.app/mcp";
+export const MCP_URL = "https://mcp.modovalle.app";
 
 const COPY_ICON = `<svg class="icon-copy" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="5.5" y="5.5" width="8" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-7a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
 const CHECK_ICON = `<svg class="icon-check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;

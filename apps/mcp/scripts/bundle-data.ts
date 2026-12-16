@@ -1,7 +1,8 @@
 /**
  * Build-time data bundling for the website and the MCP server.
  *
- * Resolves the latest commit of ModoValle/data main, downloads the repository at
+ * Resolves the data commit (MODOVALLE_DATA_REF when set, otherwise the latest commit of
+ * ModoValle/data main), downloads the repository at
  * exactly that commit, and writes one bundle with every retailer record plus the
  * commit SHA and its commit date. The website count and the MCP server both read
  * this bundle, so a build always ships one consistent snapshot of the latest data.
@@ -70,11 +71,21 @@ async function fetchWithRetry(
   throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
-async function latestCommit(): Promise<{ commit: string; commit_date: string }> {
-  const url = `https://api.github.com/repos/${DATA_REPO}/commits/${DATA_REF}`;
+/**
+ * Data ref to bundle: `MODOVALLE_DATA_REF` when set (the deploy workflow sets it to the
+ * latest commit SHA of ModoValle/data main, resolved with `git ls-remote`), otherwise
+ * `main`, which resolves to the latest commit of main. Invalid values fall back to `main`.
+ */
+export function dataRefFromEnv(env: Record<string, string | undefined> = process.env): string {
+  const value = env.MODOVALLE_DATA_REF?.trim() ?? "";
+  return /^[A-Za-z0-9._/-]+$/.test(value) && !value.includes("..") ? value : DATA_REF;
+}
+
+async function resolveCommit(ref: string): Promise<{ commit: string; commit_date: string }> {
+  const url = `https://api.github.com/repos/${DATA_REPO}/commits/${encodeURIComponent(ref)}`;
   const response = await fetchWithRetry(url, { headers });
   if (!response.ok) {
-    throw new Error(`Could not resolve ${DATA_REPO}@${DATA_REF}: HTTP ${response.status}`);
+    throw new Error(`Could not resolve ${DATA_REPO}@${ref}: HTTP ${response.status}`);
   }
   const body = (await response.json()) as {
     sha?: unknown;
@@ -146,10 +157,14 @@ export async function createBundle(): Promise<DataBundle> {
       retailers: await readRetailers(dir),
     };
   }
-  const { commit, commit_date } = await latestCommit();
+  const ref = dataRefFromEnv();
+  const { commit, commit_date } = await resolveCommit(ref);
+  if (/^[0-9a-f]{40}$/.test(ref) && ref !== commit) {
+    throw new Error(`Requested data commit ${ref} but GitHub returned ${commit}`);
+  }
   const retailers = await downloadAtCommit(commit);
   console.log(
-    `[modovalle] data: bundled ${retailers.length} retailer file(s) from ${DATA_REPO}@${DATA_REF} ${commit} (${commit_date})`,
+    `[modovalle] data: bundled ${retailers.length} retailer file(s) from ${DATA_REPO}@${ref} ${commit} (${commit_date})`,
   );
   return { source: { repo: DATA_REPO, ref: DATA_REF, commit, commit_date }, retailers };
 }
