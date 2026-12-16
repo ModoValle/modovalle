@@ -4,3 +4,7 @@ coverage/
 pnpm-lock.yaml
 LICENSE
 packages/*/schemas/*.json
+
+# Web build output and generated caches
+apps/web/dist/
+apps/web/.vite/

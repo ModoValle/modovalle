@@ -1,0 +1,158 @@
+name: Deploy web
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-web-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  VERCEL_CLI_VERSION: 69.2.0
+  VERCEL_SCOPE: xavi-jam
+  VERCEL_PROJECT: modovalle
+
+jobs:
+  production:
+    name: Deploy to production
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for VERCEL_TOKEN
+        id: token
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::notice title=Deploy skipped::VERCEL_TOKEN is not set; skipping the production deploy."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.available == 'true'
+      - uses: pnpm/action-setup@v4
+        if: steps.token.outputs.available == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.token.outputs.available == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install and build
+        if: steps.token.outputs.available == 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @modovalle/web build
+
+      - name: Install Vercel CLI
+        if: steps.token.outputs.available == 'true'
+        run: npm install --global "vercel@$VERCEL_CLI_VERSION"
+
+      - name: Deploy to Vercel (production)
+        if: steps.token.outputs.available == 'true'
+        working-directory: apps/web
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          # Deploys the prebuilt static output; --create-if-missing creates the project on the first deploy.
+          url=$(vercel deploy dist --prod --yes --project "$VERCEL_PROJECT" --create-if-missing --scope "$VERCEL_SCOPE" --token "$VERCEL_TOKEN")
+          echo "Production URL: $url" >> "$GITHUB_STEP_SUMMARY"
+
+  preview:
+    name: Deploy preview
+    # Only for pull requests from branches in this repository: forks do not get secrets.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check for VERCEL_TOKEN
+        id: token
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::notice title=Preview skipped::VERCEL_TOKEN is not set; skipping the preview deploy."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.available == 'true'
+      - uses: pnpm/action-setup@v4
+        if: steps.token.outputs.available == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.token.outputs.available == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install and build
+        if: steps.token.outputs.available == 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @modovalle/web build
+
+      - name: Install Vercel CLI
+        if: steps.token.outputs.available == 'true'
+        run: npm install --global "vercel@$VERCEL_CLI_VERSION"
+
+      - name: Deploy to Vercel (preview)
+        id: deploy
+        if: steps.token.outputs.available == 'true'
+        working-directory: apps/web
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          # Deploys the prebuilt static output; --create-if-missing creates the project on the first deploy.
+          url=$(vercel deploy dist --yes --project "$VERCEL_PROJECT" --create-if-missing --scope "$VERCEL_SCOPE" --token "$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Preview URL: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment preview URL on the pull request
+        if: steps.token.outputs.available == 'true' && steps.deploy.outputs.url != ''
+        uses: actions/github-script@v7
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+        with:
+          script: |
+            const marker = "<!-- modovalle-web-preview -->";
+            const sha = context.payload.pull_request.head.sha.slice(0, 7);
+            const body = [
+              marker,
+              "### Web preview",
+              "",
+              `Preview for ${sha}: ${process.env.PREVIEW_URL}`,
+              "",
+              "Updated automatically by the Deploy web workflow.",
+            ].join("\n");
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...context.repo,
+              issue_number: context.payload.pull_request.number,
+              per_page: 100,
+            });
+            const existing = comments.find(
+              (c) => c.user?.type === "Bot" && c.body?.includes(marker),
+            );
+            if (existing) {
+              await github.rest.issues.updateComment({
+                ...context.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                ...context.repo,
+                issue_number: context.payload.pull_request.number,
+                body,
+              });
+            }

@@ -1,0 +1,97 @@
+/** Build-time rendering of the full page for one locale. */
+import { LOCALES, STRINGS, localePath, type Locale } from "./i18n.js";
+import { countReviewed, DATA_REPO_URL, type LoadResult } from "./retailers.js";
+
+const DATA_LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";
+
+export function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+/** The data sentence, with the reviewed count when the data was loaded. */
+export function dataSentence(result: LoadResult, locale: Locale): string {
+  const t = STRINGS[locale];
+  if (result.status !== "ok" || result.retailers.length === 0) return escapeHtml(t.dataLine);
+  const { count, activeOnly } = countReviewed(result.retailers);
+  if (count === 0) return escapeHtml(t.dataLine);
+  const template =
+    count === 1
+      ? activeOnly
+        ? t.dataLineActiveCountOne
+        : t.dataLineCountOne
+      : activeOnly
+        ? t.dataLineActiveCount
+        : t.dataLineCount;
+  const formatted = count.toLocaleString(locale === "es" ? "es-ES" : "en-GB");
+  const [before, after] = template.split("{n}");
+  if (after === undefined) return escapeHtml(template);
+  return `${escapeHtml(before ?? "")}<span class="num">${formatted}</span>${escapeHtml(after)}`;
+}
+
+function renderLangSwitcher(locale: Locale): string {
+  const t = STRINGS[locale];
+  const items = LOCALES.map((other) => {
+    const current = other === locale ? ' aria-current="true"' : "";
+    return `<li><a href="${localePath(other)}" lang="${other}" hreflang="${other}"${current}>${other.toUpperCase()}<span class="visually-hidden"> · ${t.langNames[other]}</span></a></li>`;
+  }).join("");
+  return `<nav class="lang-switch" aria-label="${t.langSwitcherLabel}"><ul>${items}</ul></nav>`;
+}
+
+export function renderPage(locale: Locale, result: LoadResult): string {
+  const t = STRINGS[locale];
+  const home = localePath(locale);
+  const alternates = LOCALES.map(
+    (other) => `<link rel="alternate" hreflang="${other}" href="${localePath(other)}" />`,
+  ).join("\n    ");
+  return `<!doctype html>
+<html lang="${t.htmlLang}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${t.title}</title>
+    <meta name="description" content="${escapeHtml(t.metaDescription)}" />
+    ${alternates}
+    <link rel="alternate" hreflang="x-default" href="/" />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">${t.skip}</a>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="${home}" aria-label="${t.home}">
+          <img class="brand-mark" src="/icon.svg" alt="" width="28" height="28" />
+          <span class="wordmark"><strong>modo</strong>valle</span>
+        </a>
+        ${renderLangSwitcher(locale)}
+      </div>
+    </header>
+
+    <main id="main" class="container">
+      <h1 class="visually-hidden">modovalle</h1>
+      <ul class="points">
+        <li><p>${dataSentence(result, locale)}</p></li>
+        <li><p>${t.freeLine}</p></li>
+        <li>
+          <p>${t.contributeBefore}<a href="${DATA_REPO_URL}">${t.contributeData}</a>${t.contributeMiddle}<a href="${DATA_REPO_URL}/issues">${t.contributeIssues}</a>${t.contributeOr}<a href="${DATA_REPO_URL}/pulls">${t.contributePulls}</a>${t.contributeAfter}</p>
+        </li>
+        <li><p>${t.mcpLine} <span class="status">${t.comingSoon}</span></p></li>
+      </ul>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p class="footer-meta"><a href="${DATA_LICENSE_URL}">${t.footerLicense}</a> · ${t.footerDaily}</p>
+        <p class="footer-disclaimer">${t.disclaimer}</p>
+      </div>
+    </footer>
+  </body>
+</html>
+`;
+}
