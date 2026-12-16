@@ -1,11 +1,9 @@
-/* Black and white only. One text typeface (system sans); system mono for figures. */
+/* Black and white only. One text typeface (system sans). */
 :root {
   --fg: #000;
   --bg: #fff;
   --muted: #555;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, "Noto Sans", sans-serif;
-  --mono:
-    ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace;
   color-scheme: light;
 }
 
@@ -169,8 +167,7 @@ main {
 }
 
 .num {
-  font-family: var(--mono);
-  font-size: 0.95em;
+  font-variant-numeric: tabular-nums;
 }
 
 .status {
