@@ -120,6 +120,58 @@ describe("Tariff schema", () => {
   });
 });
 
+describe("evidence entries", () => {
+  it("retailer evidence: checked_at is an optional date-time, url is a nullable URL", () => {
+    const evidence = [
+      { url: "https://example.com/tarifas", note: "example: no checked_at" },
+      { url: null, checked_at: "2026-12-16T10:00:00+01:00", note: "example" },
+    ];
+    expect(Retailer.safeParse({ ...exampleRetailer, evidence }).success).toBe(true);
+    expect(
+      Retailer.safeParse({
+        ...exampleRetailer,
+        evidence: [{ url: "https://example.com/", checked_at: "16/12/2026" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      Retailer.safeParse({ ...exampleRetailer, evidence: [{ url: "example dot com" }] }).success,
+    ).toBe(false);
+  });
+
+  it("retailer evidence keeps unknown extra fields (loose, as in the draft)", () => {
+    const r = Retailer.parse({
+      ...exampleRetailer,
+      evidence: [{ url: null, fecha: "2026-12-16" }],
+    });
+    expect(r.evidence?.[0]).toHaveProperty("fecha", "2026-12-16");
+  });
+
+  it("tariff evidence: checked_at is a date-time and url is a nullable URL", () => {
+    const base = exampleTariff.evidence[0];
+    expect(Tariff.safeParse(exampleTariff).success).toBe(true);
+    expect(Tariff.safeParse({ ...exampleTariff, evidence: [{ ...base, url: null }] }).success).toBe(
+      true,
+    );
+    expect(
+      Tariff.safeParse({ ...exampleTariff, evidence: [{ ...base, url: "not a url" }] }).success,
+    ).toBe(false);
+    expect(
+      Tariff.safeParse({ ...exampleTariff, evidence: [{ ...base, checked_at: "2026-12-16" }] })
+        .success,
+    ).toBe(false);
+  });
+
+  it("tariff evidence rejects the removed fecha field and requires checked_at", () => {
+    const base = exampleTariff.evidence[0];
+    expect(
+      Tariff.safeParse({ ...exampleTariff, evidence: [{ ...base, fecha: "2026-12-16" }] }).success,
+    ).toBe(false);
+    const noDate = { ...base, checked_at: undefined };
+    delete (noDate as { checked_at?: unknown }).checked_at;
+    expect(Tariff.safeParse({ ...exampleTariff, evidence: [noDate] }).success).toBe(false);
+  });
+});
+
 describe("generated JSON schemas", () => {
   it.each(Object.entries(buildJsonSchemas()))(
     "%s is up to date (run pnpm gen:schemas)",

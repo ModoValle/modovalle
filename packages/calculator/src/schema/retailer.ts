@@ -30,9 +30,8 @@ export const SCOPE_CODES_DESCRIPTION = [
 const CensusStatus = z.enum(["active", "deregistered"]);
 
 export const RetailerEvidence = z.looseObject({
-  url: z.string().nullable().optional(),
-  checked_at: z.string().optional(),
-  fecha: z.string().optional(),
+  url: z.url().nullable().optional().describe("Source URL; null when the evidence has no URL."),
+  checked_at: DateTime.optional(),
   note: z.string().optional(),
 });
 

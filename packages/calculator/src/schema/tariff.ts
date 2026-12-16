@@ -38,9 +38,8 @@ export const PriceBlock = z.strictObject({
 });
 
 export const TariffEvidence = z.strictObject({
-  url: z.string().nullable(),
-  checked_at: z.string(),
-  fecha: z.string().optional(),
+  url: z.url().nullable().describe("Source URL; null when the evidence has no URL."),
+  checked_at: DateTime,
   note: z.string().optional(),
   relation: z
     .string()

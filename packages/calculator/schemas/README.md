@@ -23,17 +23,18 @@ with the Zod schemas to get every check.
 Port of El Chispas's pass 1 draft. Required: `id`, `name`, `census_entries`, `sells_to_households`,
 `unclear_reason`, `checked_at`, `segments`, `membership_required`, `service_area`, `accepting_new_customers`.
 
-| Field                     | Meaning                                                                                    |
-| ------------------------- | ------------------------------------------------------------------------------------------ |
-| `id`                      | Stable slug of the commercial name.                                                        |
-| `scope`                   | CNMC census scope codes, kept raw (see legend below).                                      |
-| `census_entries[]`        | `{ code: "R2-…", status, registered_at, deregistered_at }`.                                |
-| `sells_to_households`     | `yes`, `no`, `unclear`, `no_public_prices`.                                                |
-| `unclear_reason`          | `website_down`, `no_website`, `launching`, `not_stated`; only when `unclear`, else `null`. |
-| `segments`                | Unique items of `households`, `businesses`, `communities`; `[]` if unknown.                |
-| `membership_required`     | `{ required, fee, notes }` or `null`.                                                      |
-| `service_area`            | Real area from the website; `null` = all of Spain or unknown, then fall back to `scope`.   |
-| `accepting_new_customers` | `true`, `false` or `null`.                                                                 |
+| Field                     | Meaning                                                                                                                |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `id`                      | Stable slug of the commercial name.                                                                                    |
+| `scope`                   | CNMC census scope codes, kept raw (see legend below).                                                                  |
+| `census_entries[]`        | `{ code: "R2-…", status, registered_at, deregistered_at }`.                                                            |
+| `sells_to_households`     | `yes`, `no`, `unclear`, `no_public_prices`.                                                                            |
+| `unclear_reason`          | `website_down`, `no_website`, `launching`, `not_stated`; only when `unclear`, else `null`.                             |
+| `segments`                | Unique items of `households`, `businesses`, `communities`; `[]` if unknown.                                            |
+| `membership_required`     | `{ required, fee, notes }` or `null`.                                                                                  |
+| `service_area`            | Real area from the website; `null` = all of Spain or unknown, then fall back to `scope`.                               |
+| `accepting_new_customers` | `true`, `false` or `null`.                                                                                             |
+| `evidence[]`              | `{ url?, checked_at?, note? }`; `url` is a URL or `null`; `checked_at`, when present, is an ISO date-time with offset. |
 
 Scope legend: N Nacional; P Peninsular; p lowercase P (taken as Peninsular); INT FR Intercambio con Francia;
 INTER AND unknown (probably Intercambio con Andorra); SB Baleares; GC Gran Canaria; TG Tenerife;
@@ -51,7 +52,7 @@ All fields are required (use `null` when unknown). Unknown fields are rejected.
 | `name`, `url`            | Commercial name and tariff page.                                                                                                                                                                                                                                                                                                                          |
 | `access_tariff`          | Always `"2.0TD"`.                                                                                                                                                                                                                                                                                                                                         |
 | `checked_at`             | ISO date-time with offset.                                                                                                                                                                                                                                                                                                                                |
-| `evidence[]`             | `{ url, checked_at, note?, relation, prices_format }`; `prices_format` is `html`, `pdf` or `image`; `relation` describes a linked domain, `null` for the official site.                                                                                                                                                                                   |
+| `evidence[]`             | `{ url, checked_at, note?, relation, prices_format }`; `url` is a URL or `null` (no URL); `checked_at` is an ISO date-time with offset; `prices_format` is `html`, `pdf` or `image`; `relation` describes a linked domain, `null` for the official site.                                                                                                  |
 | `pricing_type`           | `fixed`, `indexed`, `flat_fee`.                                                                                                                                                                                                                                                                                                                           |
 | `indexed`                | `{ index, margin_eur_kwh, management_fee: { amount, unit }, formula_text }`, index `OMIE`, `PVPC` or `other`; set if and only if indexed (checked by Zod).                                                                                                                                                                                                |
 | `prices_include_taxes`   | `true`, `false`, `both`, `selectable`.                                                                                                                                                                                                                                                                                                                    |
