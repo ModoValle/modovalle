@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { loadRetailers, normaliseRetailer, type RawRetailer } from "./retailers.js";
+import { dataRefFromEnv, loadRetailers, normaliseRetailer, type RawRetailer } from "./retailers.js";
 
 const fixtureUrl = new URL("../test/fixtures/retailers.example.json", import.meta.url);
 
@@ -136,5 +136,43 @@ describe("normaliseRetailer", () => {
     );
     expect(normaliseRetailer({ id: "x", name: "X" })).toEqual({ id: "x", name: "X", status: null });
     expect(normaliseRetailer({ id: "y", name: "Y", status: "other" })?.status).toBeNull();
+  });
+});
+
+describe("dataRefFromEnv", () => {
+  it("defaults to main when MODOVALLE_DATA_REF is unset or empty", () => {
+    expect(dataRefFromEnv({})).toBe("main");
+    expect(dataRefFromEnv({ MODOVALLE_DATA_REF: "  " })).toBe("main");
+  });
+
+  it("uses the commit SHA passed by the deploy workflow", () => {
+    const sha = "0b6ec1d4af8a68a805611b2db451e2860462e001";
+    expect(dataRefFromEnv({ MODOVALLE_DATA_REF: sha })).toBe(sha);
+  });
+
+  it("falls back to main for invalid values", () => {
+    expect(dataRefFromEnv({ MODOVALLE_DATA_REF: "main&x=1" })).toBe("main");
+    expect(dataRefFromEnv({ MODOVALLE_DATA_REF: "../evil" })).toBe("main");
+  });
+
+  it("lists retailers at the ref from MODOVALLE_DATA_REF", async () => {
+    const sha = "0b6ec1d4af8a68a805611b2db451e2860462e001";
+    const previous = process.env.MODOVALLE_DATA_REF;
+    process.env.MODOVALLE_DATA_REF = sha;
+    const urls: string[] = [];
+    try {
+      await loadRetailers({
+        fetchImpl: fakeFetch((url) => {
+          urls.push(url);
+          return json({ message: "Not Found" }, 404);
+        }),
+        log: silent,
+      });
+    } finally {
+      if (previous === undefined) delete process.env.MODOVALLE_DATA_REF;
+      else process.env.MODOVALLE_DATA_REF = previous;
+    }
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain("ref=" + sha);
   });
 });

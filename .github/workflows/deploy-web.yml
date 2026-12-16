@@ -4,6 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Sent by the "Notify modovalle" workflow in ModoValle/data on every push to its main.
+  repository_dispatch:
+    types: [data-updated]
+  # Daily backup deploy in case a data notification is missed.
+  # 06:30 UTC is 07:30 in Madrid in winter (CET) and 08:30 in summer time (CEST).
+  schedule:
+    - cron: "30 6 * * *"
+  # Manual production deploy.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,7 +29,13 @@ env:
 jobs:
   production:
     name: Deploy to production
-    if: github.event_name == 'push'
+    # Production on push to main, and on data updates, the daily backup and manual runs
+    # from main. Scheduled and dispatch runs use the workflow file on the default branch.
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      github.event_name == 'repository_dispatch' ||
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
       - name: Check for VERCEL_TOKEN
@@ -35,8 +50,11 @@ jobs:
             echo "available=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # Always the tip of main, even when the run was started from another ref.
       - uses: actions/checkout@v4
         if: steps.token.outputs.available == 'true'
+        with:
+          ref: main
       - uses: pnpm/action-setup@v4
         if: steps.token.outputs.available == 'true'
       - uses: actions/setup-node@v4
@@ -45,11 +63,39 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Install and build
+      - name: Install
         if: steps.token.outputs.available == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve latest ModoValle/data main
+        if: steps.token.outputs.available == 'true'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          NOTIFIED_SHA: ${{ github.event.client_payload.sha }}
+          NOTIFIED_REF: ${{ github.event.client_payload.ref }}
         run: |
-          pnpm install --frozen-lockfile
-          pnpm --filter @modovalle/web build
+          # git ls-remote is not cached, unlike the GitHub contents API (max-age=60).
+          # Pinning the build to this commit SHA also avoids the raw.githubusercontent.com
+          # cache for branch URLs (max-age=300), so the build always uses the latest data main.
+          sha=$(git ls-remote https://github.com/ModoValle/data.git refs/heads/main | cut -f1)
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error title=Data ref::Could not resolve ModoValle/data main (got '$sha')."
+            exit 1
+          fi
+          echo "MODOVALLE_DATA_REF=$sha" >> "$GITHUB_ENV"
+          {
+            echo "### Data"
+            echo ""
+            echo "ModoValle/data main: [\`$sha\`](https://github.com/ModoValle/data/commit/$sha)"
+            if [ "$EVENT_NAME" = "repository_dispatch" ]; then
+              echo ""
+              echo "Notified data commit: \`$NOTIFIED_SHA\` (\`$NOTIFIED_REF\`)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build
+        if: steps.token.outputs.available == 'true'
+        run: pnpm --filter @modovalle/web build
 
       - name: Install Vercel CLI
         if: steps.token.outputs.available == 'true'
