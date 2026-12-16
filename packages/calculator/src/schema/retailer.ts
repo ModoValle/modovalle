@@ -112,6 +112,13 @@ export const Retailer = z
         "Real service area from the website: null if it sells across all of Spain or unknown; otherwise municipalities/provinces exactly as the website states. When null, consumers fall back to scope.",
       ),
     accepting_new_customers: AcceptingNewCustomers,
+    sells_gas: z
+      .boolean()
+      .nullable()
+      .optional()
+      .describe(
+        "Whether the retailer also sells gas: true, false, or null when unknown. Optional: omitted when not collected.",
+      ),
   })
   .superRefine((r, ctx) => {
     if (r.sells_to_households === "unclear" && r.unclear_reason === null) {

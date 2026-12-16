@@ -45,6 +45,76 @@ export function buildJsonSchemas(): Record<
   if (segments) segments.uniqueItems = true;
 
   const tariff = toJson(Tariff, "tariff.schema.json", "Modo Valle tariff");
+  // Post-processing: cross-field rules from the Zod superRefine, mirrored by hand.
+  tariff.allOf = [
+    // indexed block set if and only if pricing_type is indexed.
+    {
+      if: { properties: { pricing_type: { const: "indexed" } }, required: ["pricing_type"] },
+      then: { properties: { indexed: { type: "object" } } },
+      else: { properties: { indexed: { type: "null" } } },
+    },
+    // flat_fee block set if and only if pricing_type is flat_fee.
+    {
+      if: { properties: { pricing_type: { const: "flat_fee" } }, required: ["pricing_type"] },
+      then: { properties: { flat_fee: { type: "object" } } },
+      else: { properties: { flat_fee: { type: "null" } } },
+    },
+    // single energy price: p2 and p3 are null.
+    {
+      if: { properties: { energy_periods: { const: "single" } } },
+      then: {
+        properties: {
+          energy_price_eur_kwh: { properties: { p2: { type: "null" }, p3: { type: "null" } } },
+        },
+      },
+    },
+    // power passed through at cost: power prices are null.
+    {
+      if: { properties: { power_pass_through: { const: true } } },
+      then: {
+        properties: { power_price: { properties: { p1: { type: "null" }, p2: { type: "null" } } } },
+      },
+    },
+    // derived ex-tax values require ex_tax and the rates version.
+    {
+      if: { properties: { taxes: { properties: { derived: { const: true } } } } },
+      then: {
+        properties: {
+          taxes: { properties: { ex_tax: { type: "object" }, rates_version: { type: "string" } } },
+        },
+      },
+      else: { properties: { taxes: { properties: { rates_version: { type: "null" } } } } },
+    },
+    // conditional extras need a non-empty condition.
+    {
+      properties: {
+        extras: {
+          items: {
+            if: { properties: { mode: { const: "conditional" } }, required: ["mode"] },
+            then: { properties: { condition: { type: "string", minLength: 1 } } },
+            else: { properties: { condition: { type: "null" } } },
+          },
+        },
+      },
+    },
+    // power published in EUR/kW without a time period is flagged unusual with a reason.
+    {
+      if: {
+        properties: { power_price: { properties: { unit: { const: "eur_kw_no_period" } } } },
+      },
+      then: {
+        properties: { unusual: { const: true }, unusual_reason: { type: "string" } },
+        required: ["unusual", "unusual_reason"],
+      },
+    },
+    // unusual_reason only when unusual is true.
+    {
+      if: { properties: { unusual: { const: true } }, required: ["unusual"] },
+      else: { properties: { unusual_reason: { type: "null" } } },
+    },
+  ];
+  const notPublished = (tariff.properties as Record<string, JsonSchema>).not_published;
+  if (notPublished) notPublished.uniqueItems = true;
   return { "tariff.schema.json": tariff, "retailer.schema.json": retailer };
 }
 

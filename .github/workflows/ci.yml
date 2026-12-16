@@ -24,3 +24,18 @@ jobs:
       - run: pnpm format:check
       - run: pnpm build
       - run: pnpm test
+
+  validate-data:
+    name: validate-data
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Downloads the public ModoValle/data main tarball (read-only) and validates
+      # every retailer file, plus tariff files if present, against the Zod schemas.
+      - run: pnpm validate:data
