@@ -3,6 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { cleanNote, dedupeReasons, isNoPeriodReason } from "./notes-clean.js";
 import { Tariff } from "./schema/tariff.js";
 import { CURRENT_TAX_RATES_VERSION, getTaxRates } from "./schema/tax-rates.js";
 
@@ -624,6 +625,10 @@ export function convertRow(row: Row, line: number): RowResult {
   const publishedExTax = pricesIncludeTaxes === false || pricesIncludeTaxes === "both";
 
   const energyBlock = { p1, p2, p3 };
+  const hasPowerPrice = pw1 !== null || pw2 !== null;
+  // Without a published power price there is no power price to flag, and the schema requires
+  // eur_kw_no_period to be flagged unusual; the unit is stored as null instead.
+  if (pwUnit === "eur_kw_no_period" && !hasPowerPrice) pwUnit = null;
   const powerBlock = { unit: pwUnit, p1: pw1, p2: pw2 };
   let exTax: unknown = null;
   let derived = false;
@@ -687,7 +692,11 @@ export function convertRow(row: Row, line: number): RowResult {
               (perKwh[0]![2]!.toLowerCase() === "mwh" ? 1000 : 1),
           )
         : null;
-    const text = [marginRaw ? `margin: ${marginRaw}` : null, notesText].filter(Boolean).join(" | ");
+    // An explicit published margin of 0 is stored as the number 0; its literal quote stays in notes.
+    const marginZero = marginRaw !== null && /^0+(?:[.,]0+)?$/.test(marginRaw.trim());
+    const text = [marginRaw && !marginZero ? `margin: ${marginRaw}` : null, notesText]
+      .filter(Boolean)
+      .join(" | ");
     const idxText = (text + " " + (name ?? "")).toUpperCase();
     indexed = {
       index: idxText.includes("PVPC")
@@ -697,10 +706,10 @@ export function convertRow(row: Row, line: number): RowResult {
           : text
             ? "other"
             : null,
-      margin_eur_kwh: marginKwh,
+      margin_eur_kwh: marginZero ? 0 : marginKwh,
       formula_text: text || null,
     };
-    if (marginRaw && marginKwh === null) {
+    if (marginRaw && marginKwh === null && !marginZero) {
       warnings.push(`margin "${marginRaw}" is not per kWh; kept in formula_text`);
     }
   }
@@ -814,6 +823,20 @@ export function convertRow(row: Row, line: number): RowResult {
     break;
   }
 
+  // Extras whose cost text is the CSV token not_published: neutral text instead.
+  for (const x of extras) {
+    if (x.cost && x.cost.text) {
+      x.cost.text = x.cost.text.replace(/\bnot_published\b/g, "not published");
+    }
+  }
+
+  // Conditional extras whose condition is not published: neutral text instead of the CSV token.
+  for (const x of extras) {
+    if (x.mode === "conditional" && x.condition !== null && isNotPublished(x.condition.trim())) {
+      x.condition = "Condition not published.";
+    }
+  }
+
   const conditions =
     [val(row, "validity_text"), val(row, "notes")].filter(Boolean).join(" | ") || null;
 
@@ -835,7 +858,16 @@ export function convertRow(row: Row, line: number): RowResult {
 
   let unusual = parseBool(val(row, "unusual"));
   let unusualReason = unusual === true ? val(row, "unusual_reason") : null;
-  if (pwUnit === "eur_kw_no_period") {
+  // A source reason about a missing power period does not apply when no power price is published.
+  if (unusualReason && !hasPowerPrice && pwUnit === "eur_kw_no_period") {
+    const kept = unusualReason
+      .split(";")
+      .map((x) => x.trim())
+      .filter((x) => x && !isNoPeriodReason(x));
+    unusualReason = kept.length ? kept.join("; ") : null;
+    if (!unusualReason && unusual === true && !val(row, "unusual_reason")) unusual = false;
+  }
+  if (pwUnit === "eur_kw_no_period" && hasPowerPrice) {
     const reason = "Power price published in EUR/kW without a time period";
     unusual = true;
     unusualReason =
@@ -908,6 +940,27 @@ export function convertRow(row: Row, line: number): RowResult {
   const tls = val(row, "tls_note");
   if (tls && evidence[0]) evidence[0].quote = `tls_note: ${tls}`;
 
+  const cleanedConditions = cleanNote(conditions);
+  const cleanedNotes = priceNotes
+    .map((n) => ({ ...n, text: cleanNote(n.text) }))
+    .filter((n): n is typeof n & { text: string } => n.text !== null);
+  if (indexed && typeof indexed === "object") {
+    const idx = indexed as { formula_text: string | null };
+    idx.formula_text = cleanNote(idx.formula_text);
+  }
+  const discountNote = "The page does not state whether the default prices include a discount.";
+  let flagDiscount = false;
+  if (cleanedConditions && cleanedConditions.includes(discountNote)) flagDiscount = true;
+  const cleanedReason = dedupeReasons(cleanNote(unusualReason));
+  if (flagDiscount) {
+    unusual = true;
+    unusualReason = dedupeReasons(
+      cleanedReason && !cleanedReason.includes(discountNote)
+        ? cleanedReason + "; " + discountNote
+        : (cleanedReason ?? discountNote),
+    );
+  }
+
   const doc = {
     $schema: "https://raw.githubusercontent.com/ModoValle/data/main/schemas/tariff.schema.json",
     retailer_id: retailerId,
@@ -937,7 +990,7 @@ export function convertRow(row: Row, line: number): RowResult {
     fees,
     flat_fee: flatFee,
     indexed,
-    price_notes: priceNotes,
+    price_notes: cleanedNotes,
     intro_offer: introOffer,
     lock_in: { permanence, duration_months: duration, exit_penalty: exitPenalty },
     surplus_compensation: {
@@ -966,9 +1019,9 @@ export function convertRow(row: Row, line: number): RowResult {
     },
     extras,
     bundle,
-    conditions,
+    conditions: cleanedConditions,
     unusual,
-    unusual_reason: unusualReason,
+    unusual_reason: flagDiscount ? unusualReason : cleanedReason,
     valid_from: date(val(row, "valid_from")),
     valid_to: date(val(row, "valid_until")),
     checked_at: checkedAt,

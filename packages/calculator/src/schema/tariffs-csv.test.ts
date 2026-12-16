@@ -12,6 +12,7 @@ import {
   parseExtras,
   parseNumber,
 } from "../tariffs-csv.js";
+import { cleanNote, dedupeReasons } from "../notes-clean.js";
 import { Tariff } from "./tariff.js";
 import { getTaxRates } from "./tax-rates.js";
 
@@ -486,5 +487,129 @@ describe("CSV converter: approved mapping rules", () => {
     const r = convertCsv(csv);
     expect(r.results.map((x) => x.ok)).toEqual([true, true, true]);
     expect(r.results.map((x) => x.tariff_id)).toEqual(["unnamed", "unnamed-2", "unnamed"]);
+  });
+});
+
+describe("CSV converter: review fixes", () => {
+  it("removes research-process sentences and keeps the published facts", () => {
+    expect(
+      cleanNote(
+        "Read with a browser 2026-12-16 16:11. The page https://cye-energia.com/tarifa-electricidad-20td/ shows 'Modalidad fija' and 'Modalidad indexada'; earlier plain HTTP returned HTTP 202 with no content. Columns 'Sin impuestos' and 'Con impuestos'.",
+      ),
+    ).toBe(
+      "The page https://cye-energia.com/tarifa-electricidad-20td/ shows 'Modalidad fija' and 'Modalidad indexada'. Columns 'Sin impuestos' and 'Con impuestos'.",
+    );
+    expect(
+      cleanNote(
+        "Named among the four household tariffs on the tariffs page, but its prices are not in the static HTML: the household calculator only contains the 'Hogar 24h' panel. Prices need a browser visit. Crypto 24h is the tariff that allows paying with cryptocurrencies (FAQ). Browser visits on 2026-12-16 16:10 (tariffs index) and 16:13 (household calculator) showed no prices for this tariff; only 'Hogar 24h' was offered in 'Elige tu tarifa'. Prices stay not_published.",
+      ),
+    ).toBe(
+      "Named among the four household tariffs on the tariffs page, but its prices are not shown on the page: the household calculator only contains the 'Hogar 24h' panel. Crypto 24h is the tariff that allows paying with cryptocurrencies (FAQ). No prices shown for this tariff. Only 'Hogar 24h' was offered in 'Elige tu tarifa'.",
+    );
+    expect(
+      cleanNote(
+        "Links from the homepage to /content/ paths were not followed because robots.txt disallows them.Personalised monthly fee, amount not published.",
+      ),
+    ).toBe("Personalised monthly fee, amount not published.");
+    expect(
+      cleanNote(
+        "Second power figure 0,0767 EUR/kW día is labelled 'P3', not P2; kept in notes as published, power_price_p2 not_published.",
+      ),
+    ).toBe(
+      "Second power figure 0,0767 EUR/kW día is labelled 'P3', not P2; kept here as published, and the P2 power price is not published.",
+    );
+    expect(
+      cleanNote(
+        "Base electricity tariff of the pack not stated. Read with a browser 2026-12-16 16:16: no electricity prices published.",
+      ),
+    ).toBe(
+      "Base electricity tariff of the pack not stated. No electricity prices are published for this pack.",
+    );
+  });
+
+  it("leaves notes without process wording unchanged, including ' | ' separators and quotes", () => {
+    const t =
+      "Fecha de validez: hasta el 30 de abril de 2027. | Service area: 'España peninsular'. Site endesa.com is shared.";
+    expect(cleanNote(t)).toBe(t);
+    expect(cleanNote(null)).toBeNull();
+    expect(
+      cleanNote(
+        "Site electricadealginet.com is the census website of both 'A, S.L' and 'B S.Coop V.'; the same tariffs are recorded for both.",
+      ),
+    ).toBe(
+      "Site electricadealginet.com is the website of both 'A, S.L' and 'B S.Coop V.'; the same tariffs are listed for both.",
+    );
+  });
+
+  it("rewrites 'to be checked' and flags the tariff unusual", () => {
+    const out = convertRow(
+      row({
+        notes:
+          "Unclear whether default prices (toggle 'Ver precios con impuestos y descuentos' off) include discounts; to be checked",
+        unusual: "false",
+      }),
+      2,
+    ).output as Out;
+    expect(out.conditions).toBe(
+      "The page does not state whether the default prices include a discount.",
+    );
+    expect(out.unusual).toBe(true);
+    expect(out.unusual_reason).toBe(
+      "The page does not state whether the default prices include a discount.",
+    );
+  });
+
+  it("does not flag EUR/kW without a time period when no power price is published", () => {
+    const out = convertRow(
+      row({
+        power_price_p1: "not_published",
+        power_price_p2: "not_published",
+        power_price_unit: "EUR/kW",
+        unusual: "false",
+      }),
+      2,
+    ).output as Out;
+    expect(out.power_price.unit).toBeNull();
+    expect(out.unusual).toBe(false);
+    expect(out.unusual_reason).toBeNull();
+  });
+
+  it("dedupes unusual reasons, including the two wordings of the missing power period", () => {
+    expect(
+      dedupeReasons(
+        "power in EUR/kW with no period published; Power price published in EUR/kW without a time period",
+      ),
+    ).toBe("power in EUR/kW with no period published");
+    expect(dedupeReasons("Reference prices only; reference prices only.")).toBe(
+      "Reference prices only",
+    );
+    const out = convertRow(
+      row({
+        power_price_p1: "0.142",
+        power_price_p2: "0.086",
+        power_price_unit: "EUR/kW (no time unit published)",
+        unusual: "true",
+        unusual_reason: "power in EUR/kW with no period published",
+      }),
+      2,
+    ).output as Out;
+    expect(out.unusual_reason).toBe("power in EUR/kW with no period published");
+  });
+
+  it("stores an explicit published margin of 0 as the number 0", () => {
+    const out = convertRow(
+      row({
+        tariff_type: "indexed",
+        margin: "0",
+        notes:
+          "'Sin márgenes en el kWh: Pagas el consumo a precio de coste real' (margin recorded as 0).",
+      }),
+      2,
+    ).output as Out;
+    expect(out.indexed?.margin_eur_kwh).toBe(0);
+    expect(out.indexed?.formula_text ?? "").not.toContain("margin: 0");
+    expect(out.conditions).toContain(
+      "'Sin márgenes en el kWh: Pagas el consumo a precio de coste real'",
+    );
   });
 });
