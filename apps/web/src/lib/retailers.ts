@@ -8,6 +8,18 @@
 
 export const DATA_REPO = "ModoValle/data";
 export const DATA_REF = "main";
+
+/**
+ * Data ref used by the build: `MODOVALLE_DATA_REF` when set (the deploy workflow sets it
+ * to the latest commit SHA of ModoValle/data main, resolved with `git ls-remote`),
+ * otherwise `main`. A commit SHA pins every file URL to that commit, which avoids
+ * CDN-cached branch URLs. Invalid values fall back to `main`.
+ */
+export function dataRefFromEnv(env: Record<string, string | undefined> = process.env): string {
+  const value = env.MODOVALLE_DATA_REF?.trim() ?? "";
+  return /^[A-Za-z0-9._/-]+$/.test(value) && !value.includes("..") ? value : DATA_REF;
+}
+
 export const DATA_REPO_URL = `https://github.com/${DATA_REPO}`;
 
 const API_BASE = "https://api.github.com";
@@ -74,7 +86,7 @@ export async function loadRetailers(options: LoadOptions = {}): Promise<LoadResu
   const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const repo = options.repo ?? DATA_REPO;
-  const ref = options.ref ?? DATA_REF;
+  const ref = options.ref ?? dataRefFromEnv();
   const log = options.log ?? ((message: string) => console.log(message));
   const prefix = "[modovalle-web] retailers:";
 
