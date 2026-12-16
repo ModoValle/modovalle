@@ -70,6 +70,7 @@ export function renderPage(locale: Locale, result: LoadResult): string {
     <link rel="alternate" hreflang="x-default" href="/" />
     <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
@@ -100,6 +101,7 @@ export function renderPage(locale: Locale, result: LoadResult): string {
       <div class="container footer-inner">
         <p class="footer-meta"><a href="${DATA_LICENSE_URL}">${t.footerLicense}</a> · ${t.footerDaily} · <a href="/llms.txt">llms.txt</a></p>
         <p class="footer-disclaimer">${t.disclaimer}</p>
+        <p class="footer-credit"><a href="https://xavijam.com">by xavijam</a></p>
       </div>
     </footer>
   </body>

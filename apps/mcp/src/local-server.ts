@@ -17,6 +17,8 @@ const TYPES: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
+  ".xml": "application/xml",
+  ".ico": "image/x-icon",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".json": "application/json",
@@ -36,13 +38,19 @@ export function startLocalServer(options: { port?: number; staticDir?: string } 
       void handler(req, res);
       return;
     }
+    // Mirrors the Vercel rewrite of /robots.txt to /mcp-robots.txt on host mcp.modovalle.app.
+    const mcpHostRobots = host === MCP_HOST && path === "/robots.txt";
     if (!staticDir) {
       res.statusCode = 404;
       res.end("Not found");
       return;
     }
     void (async () => {
-      let file = join(staticDir, normalize(decodeURIComponent(path)).replace(/^(\.\.[/\\])+/, ""));
+      const requested = mcpHostRobots ? "/mcp-robots.txt" : path;
+      let file = join(
+        staticDir,
+        normalize(decodeURIComponent(requested)).replace(/^(\.\.[/\\])+/, ""),
+      );
       try {
         if ((await stat(file)).isDirectory()) file = join(file, "index.html");
         res.setHeader("Content-Type", TYPES[extname(file)] ?? "application/octet-stream");
