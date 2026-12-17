@@ -135,6 +135,23 @@ describe("renderPage", () => {
     }
   });
 
+  it("links the favicon.ico and the 32, 48 and 96 px PNG favicons in both locales", () => {
+    for (const locale of LOCALES) {
+      const html = renderPage(locale, empty);
+      expect(html).toContain('<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />');
+      expect(html).toContain(
+        '<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />',
+      );
+      expect(html).toContain(
+        '<link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48" />',
+      );
+      expect(html).toContain(
+        '<link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96" />',
+      );
+      expect(html).toContain('<link rel="icon" href="/icon.svg" type="image/svg+xml" />');
+    }
+  });
+
   it("has the same keys in both locales", () => {
     expect(Object.keys(STRINGS.es).sort()).toEqual(Object.keys(STRINGS.en).sort());
   });
