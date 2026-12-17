@@ -68,7 +68,10 @@ export function renderPage(locale: Locale, result: LoadResult): string {
     <meta name="description" content="${escapeHtml(t.metaDescription)}" />
     ${alternates}
     <link rel="alternate" hreflang="x-default" href="/" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48" />
+    <link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <script type="module" src="/src/main.ts"></script>
