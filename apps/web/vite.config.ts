@@ -45,11 +45,17 @@ async function loadBundle(): Promise<LoadResult> {
       `Data bundle not found at ${BUNDLE_PATH}. Run "pnpm --filter @modovalle/mcp bundle:data" first (the web build script does this).`,
     );
   }
-  const result = toResult(
-    bundle.retailers.map((r) => r.record),
-    "bundle",
+  const result: LoadResult = {
+    ...toResult(
+      bundle.retailers.map((r) => r.record),
+      "bundle",
+    ),
+    electricityTariffs: bundle.tariffs?.length ?? null,
+    gasTariffs: bundle.gas_tariffs?.length ?? null,
+  };
+  console.log(
+    `[modovalle-web] retailers: using data bundle (${result.retailers.length}; ${result.electricityTariffs ?? 0} electricity and ${result.gasTariffs ?? 0} gas tariffs)`,
   );
-  console.log(`[modovalle-web] retailers: using data bundle (${result.retailers.length})`);
   return result;
 }
 

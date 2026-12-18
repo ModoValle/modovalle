@@ -95,7 +95,7 @@ export function renderLlmsTxt(bundle: LlmsBundle): string {
   const dataLines = [
     "## Retailer data",
     "",
-    "- modovalle collects data on Spanish household electricity retailers, from the public CNMC census and each retailer's own website.",
+    "- modovalle collects data on Spanish household electricity and gas retailers and tariffs, from the public CNMC census and each retailer's own website.",
     "- It is free.",
   ];
   if (total > 0) {
@@ -167,7 +167,7 @@ export function renderLlmsTxt(bundle: LlmsBundle): string {
   return [
     "# modovalle",
     "",
-    "> modovalle is a free project that collects data on Spanish household electricity retailers, MCP first. Its data is open under CC BY 4.0.",
+    "> modovalle is a free project that collects data on Spanish household electricity and gas retailers and tariffs, MCP first. Its data is open under CC BY 4.0.",
     "",
     "The site is available in Spanish at " + SITE_URL + "/ and in English at " + SITE_URL + "/en/.",
     "",
@@ -175,7 +175,7 @@ export function renderLlmsTxt(bundle: LlmsBundle): string {
     "",
     "## Contribute",
     "",
-    "- [ModoValle/data](https://github.com/ModoValle/data): open data on electricity retailers and household tariffs, licensed under CC BY 4.0.",
+    "- [ModoValle/data](https://github.com/ModoValle/data): open data on electricity and gas retailers and household tariffs, licensed under CC BY 4.0.",
     "- [Issues in ModoValle/data](https://github.com/ModoValle/data/issues): report a wrong, outdated or missing value.",
     "- [Pull requests in ModoValle/data](https://github.com/ModoValle/data/pulls): propose a correction with a link to the source.",
     "",

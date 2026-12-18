@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { LOCALES, STRINGS } from "./i18n.js";
-import { MCP_URL, dataSentence, renderPage } from "./page.js";
+import { MCP_URL, dataSentence, renderPage, tariffsSentence } from "./page.js";
 import {
   countReviewed,
   normaliseRetailer,
@@ -48,14 +48,14 @@ describe("dataSentence", () => {
   it("includes the computed count", async () => {
     const retailers = await fixtureRetailers();
     expect(dataSentence({ status: "ok", retailers, message: "" }, "es")).toBe(
-      'modovalle recoge datos sobre las comercializadoras de luz domésticas en España: hemos revisado <span class="num">5</span> comercializadoras del censo de la CNMC.',
+      'modovalle recoge datos sobre las comercializadoras de luz y gas domésticas en España: hemos revisado <span class="num">5</span> comercializadoras del censo de la CNMC.',
     );
     const active = retailers.map((r, i) => ({
       ...r,
       status: i === 0 ? ("deregistered" as const) : ("active" as const),
     }));
     expect(dataSentence({ status: "ok", retailers: active, message: "" }, "en")).toBe(
-      'modovalle collects data on Spanish household electricity retailers: we have reviewed <span class="num">4</span> active retailers from the CNMC census.',
+      'modovalle collects data on Spanish household electricity and gas retailers: we have reviewed <span class="num">4</span> active retailers from the CNMC census.',
     );
   });
 });
@@ -172,5 +172,53 @@ describe("renderPage", () => {
 
   it("has the same keys in both locales", () => {
     expect(Object.keys(STRINGS.es).sort()).toEqual(Object.keys(STRINGS.en).sort());
+  });
+});
+
+describe("tariffsSentence", () => {
+  const retailers: Retailer[] = [{ id: "a", name: "A", status: "active" }];
+  const loaded: LoadResult = {
+    status: "ok",
+    retailers,
+    message: "",
+    electricityTariffs: 1389,
+    gasTariffs: 80,
+  };
+
+  it("renders electricity and gas tariff counts in both locales", () => {
+    expect(tariffsSentence(loaded, "es")).toBe(
+      'También recogemos <span class="num">1389</span> tarifas de luz y <span class="num">80</span> de gas, del mercado libre y reguladas (PVPC y TUR).',
+    );
+    expect(tariffsSentence(loaded, "en")).toBe(
+      'We also collect <span class="num">1,389</span> electricity tariffs and <span class="num">80</span> gas tariffs, free-market and regulated (PVPC and TUR).',
+    );
+  });
+
+  it("is omitted when counts are unknown or data is not loaded", () => {
+    expect(tariffsSentence({ ...loaded, gasTariffs: null }, "es")).toBeNull();
+    expect(tariffsSentence({ ...loaded, status: "empty" }, "en")).toBeNull();
+    expect(renderPage("es", empty)).not.toContain("tarifas de luz");
+  });
+
+  it("is rendered on the page as its own point", () => {
+    for (const locale of ["es", "en"] as const) {
+      const html = renderPage(locale, loaded);
+      expect(html).toContain("<li><p>" + (tariffsSentence(loaded, locale) ?? "") + "</p></li>");
+    }
+  });
+});
+
+describe("copy covers electricity and gas", () => {
+  it("mentions electricity and gas in title, description and MCP line", () => {
+    expect(STRINGS.es.title).toContain("luz y gas");
+    expect(STRINGS.es.metaDescription).toContain("luz y gas");
+    expect(STRINGS.en.title).toContain("electricity and gas");
+    expect(STRINGS.en.metaDescription).toContain("electricity and gas");
+    expect(STRINGS.es.mcpLine).toContain("10 herramientas");
+    expect(STRINGS.en.mcpLine).toContain("10 tools");
+    for (const locale of ["es", "en"] as const) {
+      expect(renderPage(locale, empty).toLowerCase()).not.toContain("open source");
+      expect(renderPage(locale, empty).toLowerCase()).not.toContain("código abierto");
+    }
   });
 });

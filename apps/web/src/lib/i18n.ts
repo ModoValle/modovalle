@@ -18,6 +18,8 @@ export interface Strings {
   dataLineCountOne: string;
   dataLineActiveCount: string;
   dataLineActiveCountOne: string;
+  /** Tariff counts sentence: {e} electricity tariffs and {g} gas tariffs. */
+  tariffsLine: string;
   freeLine: string;
   contributeBefore: string;
   contributeData: string;
@@ -37,22 +39,24 @@ export interface Strings {
 
 const es: Strings = {
   htmlLang: "es",
-  title: "modovalle · datos de comercializadoras de luz",
+  title: "modovalle · datos de comercializadoras de luz y gas",
   metaDescription:
-    "modovalle recoge datos sobre las comercializadoras de luz domésticas en España. Es gratis y cualquiera puede colaborar.",
+    "modovalle recoge datos sobre las comercializadoras de luz y gas domésticas en España. Es gratis y cualquiera puede colaborar.",
   skip: "Saltar al contenido",
   home: "modovalle, inicio",
   langSwitcherLabel: "Idioma",
   langNames: { es: "Español", en: "English" },
-  dataLine: "modovalle recoge datos sobre las comercializadoras de luz domésticas en España.",
+  dataLine: "modovalle recoge datos sobre las comercializadoras de luz y gas domésticas en España.",
   dataLineCount:
-    "modovalle recoge datos sobre las comercializadoras de luz domésticas en España: hemos revisado {n} comercializadoras del censo de la CNMC.",
+    "modovalle recoge datos sobre las comercializadoras de luz y gas domésticas en España: hemos revisado {n} comercializadoras del censo de la CNMC.",
   dataLineCountOne:
-    "modovalle recoge datos sobre las comercializadoras de luz domésticas en España: hemos revisado 1 comercializadora del censo de la CNMC.",
+    "modovalle recoge datos sobre las comercializadoras de luz y gas domésticas en España: hemos revisado 1 comercializadora del censo de la CNMC.",
   dataLineActiveCount:
-    "modovalle recoge datos sobre las comercializadoras de luz domésticas en España: hemos revisado {n} comercializadoras activas del censo de la CNMC.",
+    "modovalle recoge datos sobre las comercializadoras de luz y gas domésticas en España: hemos revisado {n} comercializadoras activas del censo de la CNMC.",
   dataLineActiveCountOne:
-    "modovalle recoge datos sobre las comercializadoras de luz domésticas en España: hemos revisado 1 comercializadora activa del censo de la CNMC.",
+    "modovalle recoge datos sobre las comercializadoras de luz y gas domésticas en España: hemos revisado 1 comercializadora activa del censo de la CNMC.",
+  tariffsLine:
+    "También recogemos {e} tarifas de luz y {g} de gas, del mercado libre y reguladas (PVPC y TUR).",
   freeLine: "Es gratis.",
   contributeBefore: "Puedes colaborar: los datos están en ",
   contributeData: "ModoValle/data",
@@ -61,7 +65,7 @@ const es: Strings = {
   contributeOr: " o un ",
   contributePulls: "pull request",
   contributeAfter: ".",
-  mcpLine: "El MCP es:",
+  mcpLine: "El MCP tiene 10 herramientas para comparar luz, gas o ambos. Su URL es:",
   copyMcpUrl: "Copiar la URL del MCP",
   copiedMcpUrl: "URL copiada",
   copyFailedMcpUrl: "No se ha podido copiar; selecciona la URL para copiarla",
@@ -73,22 +77,24 @@ const es: Strings = {
 
 const en: Strings = {
   htmlLang: "en",
-  title: "modovalle · electricity retailer data",
+  title: "modovalle · electricity and gas retailer data",
   metaDescription:
-    "modovalle collects data on Spanish household electricity retailers. It is free and anyone can contribute.",
+    "modovalle collects data on Spanish household electricity and gas retailers. It is free and anyone can contribute.",
   skip: "Skip to content",
   home: "modovalle home",
   langSwitcherLabel: "Language",
   langNames: { es: "Español", en: "English" },
-  dataLine: "modovalle collects data on Spanish household electricity retailers.",
+  dataLine: "modovalle collects data on Spanish household electricity and gas retailers.",
   dataLineCount:
-    "modovalle collects data on Spanish household electricity retailers: we have reviewed {n} retailers from the CNMC census.",
+    "modovalle collects data on Spanish household electricity and gas retailers: we have reviewed {n} retailers from the CNMC census.",
   dataLineCountOne:
-    "modovalle collects data on Spanish household electricity retailers: we have reviewed 1 retailer from the CNMC census.",
+    "modovalle collects data on Spanish household electricity and gas retailers: we have reviewed 1 retailer from the CNMC census.",
   dataLineActiveCount:
-    "modovalle collects data on Spanish household electricity retailers: we have reviewed {n} active retailers from the CNMC census.",
+    "modovalle collects data on Spanish household electricity and gas retailers: we have reviewed {n} active retailers from the CNMC census.",
   dataLineActiveCountOne:
-    "modovalle collects data on Spanish household electricity retailers: we have reviewed 1 active retailer from the CNMC census.",
+    "modovalle collects data on Spanish household electricity and gas retailers: we have reviewed 1 active retailer from the CNMC census.",
+  tariffsLine:
+    "We also collect {e} electricity tariffs and {g} gas tariffs, free-market and regulated (PVPC and TUR).",
   freeLine: "It is free.",
   contributeBefore: "You can contribute: the data lives in ",
   contributeData: "ModoValle/data",
@@ -97,7 +103,7 @@ const en: Strings = {
   contributeOr: " or a ",
   contributePulls: "pull request",
   contributeAfter: ".",
-  mcpLine: "The MCP is:",
+  mcpLine: "The MCP has 10 tools to compare electricity, gas or both. Its URL is:",
   copyMcpUrl: "Copy the MCP URL",
   copiedMcpUrl: "URL copied",
   copyFailedMcpUrl: "Could not copy; select the URL to copy it",
