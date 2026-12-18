@@ -119,6 +119,24 @@ describe("renderPage", () => {
     }
   });
 
+  it("links the X account quietly in the footer line, in both locales", () => {
+    for (const locale of LOCALES) {
+      const html = renderPage(locale, empty);
+      expect(html).toContain(
+        '<a href="/llms.txt">llms.txt</a> · <a href="https://x.com/ModoValle">X<span class="visually-hidden"> (@ModoValle)</span></a></p>',
+      );
+      expect(html.match(/https:\/\/x\.com\/ModoValle/g)).toHaveLength(1);
+    }
+  });
+
+  it("declares the X account in the page metadata, in both locales", () => {
+    for (const locale of LOCALES) {
+      const html = renderPage(locale, empty);
+      const head = html.slice(html.indexOf("<head>"), html.indexOf("</head>"));
+      expect(head).toContain('<meta name="twitter:site" content="@ModoValle" />');
+    }
+  });
+
   it("links by xavijam in the footer, in both locales", () => {
     for (const locale of LOCALES) {
       expect(renderPage(locale, empty)).toContain(
