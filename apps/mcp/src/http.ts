@@ -70,7 +70,12 @@ export const MCP_HOST = "mcp.modovalle.app";
 /**
  * A GET from a plain browser (Accept includes text/html) gets a short description
  * instead of the transport's error. MCP clients open GET streams with
- * Accept: text/event-stream, which still goes to the transport.
+ * Accept: text/event-stream. This server is stateless and never sends
+ * server-initiated messages, so it does not offer that stream: every other GET,
+ * and every HEAD that is not a browser navigation, is answered with 405 before
+ * reaching the transport (allowed by the Streamable HTTP specification).
+ * Otherwise a GET stream would stay open until the hosting platform stops the
+ * invocation at its time limit.
  */
 export function isBrowserNavigation(request: Request): boolean {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
@@ -98,6 +103,34 @@ export function browserInfoResponse(request: Request): Response {
   });
 }
 
+/** 405 response for GET and HEAD requests, which this stateless server does not serve. */
+export function sseStreamNotAllowedResponse(): Response {
+  return new Response(
+    JSON.stringify(
+      {
+        jsonrpc: "2.0",
+        error: {
+          code: -32000,
+          message:
+            "Method Not Allowed: this server does not offer a GET SSE stream. Send MCP requests with POST.",
+        },
+        id: null,
+      },
+      null,
+      2,
+    ) + "\n",
+    {
+      status: 405,
+      headers: {
+        ...CORS_HEADERS,
+        Allow: "POST, OPTIONS",
+        "Content-Type": "application/json; charset=utf-8",
+        ...NO_STORE_HEADERS,
+      },
+    },
+  );
+}
+
 /** Handles one MCP request given as a Web Request. */
 export async function handleMcpRequest(request: Request): Promise<Response> {
   if (request.method === "OPTIONS") {
@@ -105,6 +138,9 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
   }
   if (isBrowserNavigation(request)) {
     return browserInfoResponse(request);
+  }
+  if (request.method === "GET" || request.method === "HEAD") {
+    return sseStreamNotAllowedResponse();
   }
   const server = createServer();
   const transport = new WebStandardStreamableHTTPServerTransport({

@@ -131,16 +131,15 @@ describe("cache headers on the MCP endpoint", () => {
     expectNoStore(res);
   });
 
-  it("sets no-store and Vary: Accept on the 406 GET path", async () => {
+  it("sets no-store and Vary: Accept on the non-browser GET path, answered with 405", async () => {
     const res = await send("/mcp", { accept: "*/*" });
-    expect(res.status).toBe(406);
+    expect(res.status).toBe(405);
     expectNoStore(res);
   });
 
-  it("sets no-store and Vary: Accept on the SSE GET path", async () => {
+  it("sets no-store and Vary: Accept on the SSE GET path, answered with 405", async () => {
     const res = await send("/mcp", { accept: "text/event-stream" });
-    expect(res.status).toBe(200);
-    expect(res.headers["content-type"]).toContain("text/event-stream");
+    expect(res.status).toBe(405);
     expectNoStore(res);
   });
 
