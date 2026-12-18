@@ -159,11 +159,11 @@ export function renderLlmsTxt(bundle: LlmsBundle): string {
       MAX_LIMIT +
       ") and `offset` (default 0).",
     "  - `get_retailer`: the full published record of one retailer, by `id` (a tax id is also accepted), plus the retailer's `tariffs` list (tariff id, name, brand, pricing_type), empty when it has none.",
-    "  - `search_tariffs`: list household tariffs, optionally filtered by `retailer_id`, `pricing_type` (`fixed`, `time_of_use`, `indexed`, `flat_fee`), `status` (`active`, `discontinued`, `unknown`), `unusual` (true or false) and `brand` (commercial brand name, case- and accent-insensitive). Paged with `limit` (default " +
+    "  - `search_tariffs`: list household tariffs, optionally filtered by `retailer_id`, `pricing_type` (`fixed`, `time_of_use`, `indexed`, `flat_fee`), `status` (`active`, `discontinued`, `unknown`), `unusual` (true or false) and `brand` (commercial brand name, case- and accent-insensitive), `permanence` (true or false), `has_surplus_compensation` (true or false) and `surplus_type` (`fixed`, `indexed`, `none`, `not_published`). When a boolean filter is set, tariffs whose value is not published match neither true nor false. Paged with `limit` (default " +
       DEFAULT_LIMIT +
       ", max " +
       MAX_LIMIT +
-      ") and `offset` (default 0). Returns compact results with the published energy and power prices.",
+      ") and `offset` (default 0). Returns compact results with the published energy and power prices, plus ex-tax comparison fields (`prices_ex_tax`, `energy_price_eur_kwh_ex_tax`, `power_price_eur_kw_day_ex_tax`, converted to EUR/kW/day with 365 days per year and 365/12 days per month; null when it cannot be determined), `mandatory_fees_eur_month_ex_tax` (0 when there are no mandatory fees, null when unknown), a `surplus_compensation` summary, `permanence` and `permanence_months`, and the retailer's `service_area` and census `scope`.",
     "  - `get_tariff`: the full published record of one tariff, by `retailer_id` and `tariff_id`, including its `evidence` and `checked_at`, plus `brand_details` (the brand's name, website and prices_url from the retailer's brands) when the tariff is sold under a listed brand.",
     "  - `dataset_info`: retailer counts by status and by `sells_to_households`, the tariff count and tariff counts by `pricing_type` (null kept as its own bucket), the data commit and its date, the CC BY 4.0 licence and the disclaimer.",
     "- Every retailer in a response includes `source_url` (its file in ModoValle/data on GitHub, at the bundled commit), `evidence_urls` and `checked_at`. Unknown values are null.",

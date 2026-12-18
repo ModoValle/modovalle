@@ -155,6 +155,48 @@ describe("MCP over Streamable HTTP (end to end)", () => {
     expect(tariff).toHaveProperty("evidence");
     expect(tariff).toHaveProperty("checked_at");
 
+    for (const t of tariffs as Record<string, unknown>[]) {
+      for (const key of [
+        "prices_ex_tax",
+        "energy_price_eur_kwh_ex_tax",
+        "power_price_eur_kw_day_ex_tax",
+        "mandatory_fees_eur_month_ex_tax",
+        "surplus_compensation",
+        "permanence",
+        "permanence_months",
+        "service_area",
+      ]) {
+        expect(t).toHaveProperty(key);
+      }
+      expect(typeof t.prices_ex_tax).toBe("boolean");
+    }
+    const listedTariffs = (await client.listTools()).tools.find((t) => t.name === "search_tariffs");
+    const filterNames = Object.keys(listedTariffs?.inputSchema.properties ?? {});
+    for (const f of ["permanence", "has_surplus_compensation", "surplus_type"]) {
+      expect(filterNames).toContain(f);
+    }
+    const noLockIn = textOf(
+      await client.callTool({
+        name: "search_tariffs",
+        arguments: { permanence: false, limit: 100 },
+      }),
+    );
+    expect(noLockIn.total_matches).toBeGreaterThan(0);
+    for (const t of noLockIn.results as { permanence: boolean | null }[]) {
+      expect(t.permanence).toBe(false);
+    }
+    const fixedSurplus = textOf(
+      await client.callTool({
+        name: "search_tariffs",
+        arguments: { surplus_type: "fixed", has_surplus_compensation: true, limit: 100 },
+      }),
+    );
+    for (const t of fixedSurplus.results as {
+      surplus_compensation: { type: string } | null;
+    }[]) {
+      expect(t.surplus_compensation?.type).toBe("fixed");
+    }
+
     const missingTariff = await client.callTool({
       name: "get_tariff",
       arguments: { retailer_id: first.retailer_id, tariff_id: "no-such-tariff" },
