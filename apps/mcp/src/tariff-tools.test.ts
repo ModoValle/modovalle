@@ -152,9 +152,9 @@ describe("get_retailer tariffs", () => {
     expect(res.found).toBe(true);
     if (!res.found) return;
     expect(res.tariffs).toEqual([
-      { tariff_id: "basic", name: "basic", pricing_type: "fixed" },
-      { tariff_id: "tou", name: "tou", pricing_type: "time_of_use" },
-      { tariff_id: "unpublished", name: null, pricing_type: null },
+      { tariff_id: "basic", name: "basic", brand: null, pricing_type: "fixed" },
+      { tariff_id: "tou", name: "tou", brand: null, pricing_type: "time_of_use" },
+      { tariff_id: "unpublished", name: null, brand: null, pricing_type: null },
     ]);
   });
 

@@ -18,6 +18,7 @@ import {
   type Dataset,
   type IndexedRetailer,
   type IndexedTariff,
+  findBrand,
 } from "./dataset.js";
 
 export const DEFAULT_LIMIT = 20;
@@ -54,7 +55,7 @@ export const searchInput = {
     .min(1)
     .optional()
     .describe(
-      "Text to look for in the retailer name or tax id (Spanish NIF/CIF). Case- and accent-insensitive; matches any part of the name. All words must appear. Omit to list retailers matching only the filters.",
+      "Text to look for in the retailer name, tax id (Spanish NIF/CIF) or the name of one of its commercial brands. Case- and accent-insensitive; matches any part of the name. All words must appear. Omit to list retailers matching only the filters.",
     ),
   sells_to_households: z
     .enum(SELLS_TO_HOUSEHOLDS)
@@ -104,7 +105,9 @@ function matchesQuery(r: IndexedRetailer, query: string): boolean {
   const tax = normaliseTaxId(query);
   if (tax.length >= 3 && r.taxKey !== null && r.taxKey.includes(tax)) return true;
   const words = text.split(" ").filter((w) => w !== "");
-  return words.every((w) => r.nameKey.includes(w) || r.idKey.includes(w));
+  return words.every(
+    (w) => r.nameKey.includes(w) || r.idKey.includes(w) || r.brandKeys.some((b) => b.includes(w)),
+  );
 }
 
 export function searchRetailers(args: SearchArgs, ds: Dataset = getDataset()) {
@@ -138,6 +141,7 @@ export function searchRetailers(args: SearchArgs, ds: Dataset = getDataset()) {
       status: r.status,
       sells_to_households: r.sells_to_households,
       website: r.record.website ?? null,
+      brands: r.record.brands ?? null,
       ...sourceOf(r),
     })),
     ...datasetRef(ds),
@@ -247,6 +251,14 @@ export const searchTariffsInput = {
     .describe(
       "Filter by the unusual flag: true for tariffs marked as unusual (special conditions, see unusual_reason), false for the others. Omit for all.",
     ),
+  brand: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "Only tariffs sold under this commercial brand, matched against the tariff's brand name, case- and accent-insensitive, e.g. 'Chippio'. Tariffs without a brand never match this filter.",
+    ),
   limit: z
     .int()
     .min(1)
@@ -265,6 +277,7 @@ export type SearchTariffsArgs = {
   pricing_type?: (typeof PRICING_TYPES)[number] | undefined;
   status?: (typeof TARIFF_STATUS)[number] | undefined;
   unusual?: boolean | undefined;
+  brand?: string | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
 };
@@ -286,6 +299,7 @@ function tariffSummary(t: IndexedTariff) {
   return {
     tariff_id: t.tariff_id,
     name: t.record.name ?? null,
+    brand: t.brand,
     pricing_type: t.pricing_type,
   };
 }
@@ -294,8 +308,10 @@ export function searchTariffs(args: SearchTariffsArgs, ds: Dataset = getDataset(
   const limit = args.limit ?? DEFAULT_LIMIT;
   const offset = args.offset ?? 0;
   const retailerId = args.retailer_id?.trim().toLowerCase();
+  const brandKey = args.brand === undefined ? undefined : normaliseText(args.brand);
   const matches = ds.tariffs.filter((t) => {
     if (retailerId !== undefined && t.retailer_id.toLowerCase() !== retailerId) return false;
+    if (brandKey !== undefined && t.brandKey !== brandKey) return false;
     if (args.pricing_type !== undefined && t.pricing_type !== args.pricing_type) return false;
     if (args.status !== undefined && t.status !== args.status) return false;
     if (args.unusual !== undefined && t.unusual !== args.unusual) return false;
@@ -308,6 +324,7 @@ export function searchTariffs(args: SearchTariffsArgs, ds: Dataset = getDataset(
       pricing_type: args.pricing_type ?? null,
       status: args.status ?? null,
       unusual: args.unusual ?? null,
+      brand: args.brand ?? null,
     },
     total_matches: matches.length,
     offset,
@@ -316,6 +333,7 @@ export function searchTariffs(args: SearchTariffsArgs, ds: Dataset = getDataset(
       retailer_id: t.retailer_id,
       tariff_id: t.tariff_id,
       name: t.record.name ?? null,
+      brand: t.brand,
       pricing_type: t.pricing_type,
       status: t.status,
       unusual: t.unusual,
@@ -357,9 +375,13 @@ export function getTariff(
       ...datasetRef(ds),
     };
   }
+  const retailer = ds.byId.get(found.retailer_id);
+  const brandDetails =
+    found.brand !== null && retailer !== undefined ? findBrand(retailer.record, found.brand) : null;
   return {
     found: true as const,
     tariff: found.record,
+    brand_details: brandDetails,
     source_url: found.source_url,
     evidence: found.record.evidence ?? null,
     checked_at: found.record.checked_at ?? null,

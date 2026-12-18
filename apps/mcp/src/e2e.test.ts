@@ -169,6 +169,23 @@ describe("MCP over Streamable HTTP (end to end)", () => {
     expect(missing.isError).toBe(true);
     expect(textOf(missing).found).toBe(false);
 
+    // Brand fields: the bundled data may or may not use brands yet, but the
+    // fields and the brand filter are always part of the tool contract.
+    for (const r of results as Record<string, unknown>[]) expect(r).toHaveProperty("brands");
+    for (const t of tariffs as Record<string, unknown>[]) expect(t).toHaveProperty("brand");
+    for (const t of got.tariffs as Record<string, unknown>[]) expect(t).toHaveProperty("brand");
+    expect(tariff).toHaveProperty("brand_details");
+    const listed = await client.listTools();
+    const searchTariffsTool = listed.tools.find((t) => t.name === "search_tariffs");
+    expect(Object.keys(searchTariffsTool?.inputSchema.properties ?? {})).toContain("brand");
+    const byBrand = textOf(
+      await client.callTool({
+        name: "search_tariffs",
+        arguments: { brand: "no-such-brand-for-this-test" },
+      }),
+    );
+    expect(byBrand.total_matches).toBe(0);
+
     await client.close();
   });
 

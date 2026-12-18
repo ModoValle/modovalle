@@ -42,6 +42,8 @@ export interface IndexedRetailer {
   nameKey: string;
   idKey: string;
   taxKey: string | null;
+  /** Normalised names of the retailer's commercial brands (brands[].name). */
+  brandKeys: string[];
 }
 
 export interface IndexedTariff {
@@ -53,6 +55,10 @@ export interface IndexedTariff {
   pricing_type: string | null;
   status: string | null;
   unusual: boolean | null;
+  /** Commercial brand the tariff is sold under, or null. */
+  brand: string | null;
+  /** Normalised brand, used by the brand filter. */
+  brandKey: string | null;
 }
 
 export interface Dataset {
@@ -75,6 +81,34 @@ export function normaliseText(value: string): string {
     .toLowerCase()
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** Names of the commercial brands listed in a retailer record (brands[].name). */
+export function brandNames(record: RetailerRecord): string[] {
+  if (!Array.isArray(record.brands)) return [];
+  return record.brands
+    .map((b) =>
+      typeof b === "object" && b !== null ? str((b as Record<string, unknown>).name) : null,
+    )
+    .filter((n): n is string => n !== null);
+}
+
+/**
+ * Brand entry of a retailer record whose name equals the given brand name.
+ * Falls back to a case- and accent-insensitive match. Null when none matches.
+ */
+export function findBrand(record: RetailerRecord, brand: string): Record<string, unknown> | null {
+  if (!Array.isArray(record.brands)) return null;
+  const entries = record.brands.filter(
+    (b): b is Record<string, unknown> => typeof b === "object" && b !== null,
+  );
+  return (
+    entries.find((b) => b.name === brand) ??
+    entries.find(
+      (b) => typeof b.name === "string" && normaliseText(b.name) === normaliseText(brand),
+    ) ??
+    null
+  );
 }
 
 /** Normalised tax id: accents, case, spaces, dots and hyphens ignored. */
@@ -119,6 +153,7 @@ export function buildDataset(bundle: DataBundle): Dataset {
       nameKey: normaliseText(name),
       idKey: normaliseText(id),
       taxKey: tax === null ? null : normaliseTaxId(tax),
+      brandKeys: brandNames(record).map(normaliseText),
     };
   });
   retailers.sort((a, b) => a.nameKey.localeCompare(b.nameKey, "en") || a.id.localeCompare(b.id));
@@ -132,6 +167,8 @@ export function buildDataset(bundle: DataBundle): Dataset {
       pricing_type: str(record.pricing_type),
       status: str(record.status),
       unusual: typeof record.unusual === "boolean" ? record.unusual : null,
+      brand: str(record.brand),
+      brandKey: str(record.brand) === null ? null : normaliseText(str(record.brand) as string),
     };
   });
   tariffs.sort(

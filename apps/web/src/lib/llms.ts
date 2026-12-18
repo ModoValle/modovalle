@@ -149,7 +149,7 @@ export function renderLlmsTxt(bundle: LlmsBundle): string {
     "- Transport: Streamable HTTP. No authentication. Read-only.",
     "- The server answers from a snapshot of ModoValle/data main bundled at deploy time. `dataset_info` returns the bundled commit (`data_commit`), its date (`data_date`) and its GitHub URL (`data_commit_url`).",
     "- Tools:",
-    "  - `search_retailers`: search retailers by name or tax id (NIF/CIF), case- and accent-insensitive. Optional `query`; omit it to list retailers matching only the filters. Optional filters: `sells_to_households` (" +
+    "  - `search_retailers`: search retailers by name, tax id (NIF/CIF) or commercial brand name, case- and accent-insensitive. Optional `query`; omit it to list retailers matching only the filters. Optional filters: `sells_to_households` (" +
       sells +
       ") and `status` (" +
       statuses +
@@ -158,13 +158,13 @@ export function renderLlmsTxt(bundle: LlmsBundle): string {
       ", max " +
       MAX_LIMIT +
       ") and `offset` (default 0).",
-    "  - `get_retailer`: the full published record of one retailer, by `id` (a tax id is also accepted), plus the retailer's `tariffs` list (tariff id, name, pricing_type), empty when it has none.",
-    "  - `search_tariffs`: list household tariffs, optionally filtered by `retailer_id`, `pricing_type` (`fixed`, `time_of_use`, `indexed`, `flat_fee`), `status` (`active`, `discontinued`, `unknown`) and `unusual` (true or false). Paged with `limit` (default " +
+    "  - `get_retailer`: the full published record of one retailer, by `id` (a tax id is also accepted), plus the retailer's `tariffs` list (tariff id, name, brand, pricing_type), empty when it has none.",
+    "  - `search_tariffs`: list household tariffs, optionally filtered by `retailer_id`, `pricing_type` (`fixed`, `time_of_use`, `indexed`, `flat_fee`), `status` (`active`, `discontinued`, `unknown`), `unusual` (true or false) and `brand` (commercial brand name, case- and accent-insensitive). Paged with `limit` (default " +
       DEFAULT_LIMIT +
       ", max " +
       MAX_LIMIT +
       ") and `offset` (default 0). Returns compact results with the published energy and power prices.",
-    "  - `get_tariff`: the full published record of one tariff, by `retailer_id` and `tariff_id`, including its `evidence` and `checked_at`.",
+    "  - `get_tariff`: the full published record of one tariff, by `retailer_id` and `tariff_id`, including its `evidence` and `checked_at`, plus `brand_details` (the brand's name, website and prices_url from the retailer's brands) when the tariff is sold under a listed brand.",
     "  - `dataset_info`: retailer counts by status and by `sells_to_households`, the tariff count and tariff counts by `pricing_type` (null kept as its own bucket), the data commit and its date, the CC BY 4.0 licence and the disclaimer.",
     "- Every retailer in a response includes `source_url` (its file in ModoValle/data on GitHub, at the bundled commit), `evidence_urls` and `checked_at`. Unknown values are null.",
     "- Tariff prices are as published and exclude discounts. A null value, or a field listed in `not_published`, means the value is not published. Always confirm the current price with the retailer.",

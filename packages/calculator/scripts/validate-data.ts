@@ -4,7 +4,9 @@
  * Downloads the repository tarball of ModoValle/data main (read-only, public),
  * validates every retailers/*.json file with the retailer schema and, when the
  * tariffs/ folder exists, every tariffs/<retailer_id>/<tariff_id>.json file with the
- * tariff schema. Prints a summary and exits with a non-zero status on any error.
+ * tariff schema. Then it cross-checks brands: brand names are unique within each
+ * retailer (trimmed, case-insensitive), and a non-null tariff brand must be one of
+ * the brands[].name values of its retailer (exact match). Prints a summary and exits with a non-zero status on any error.
  *
  * Usage: pnpm validate:data
  * Set MODOVALLE_DATA_DIR to validate a local checkout of the data repository instead
@@ -18,6 +20,7 @@ import { join, relative } from "node:path";
 import type { z } from "zod";
 
 import { Retailer, Tariff } from "../src/schema/index.js";
+import { checkBrands, type ParsedFile } from "../src/schema/brand-checks.js";
 
 const DATA_TARBALL = "https://github.com/ModoValle/data/archive/refs/heads/main.tar.gz";
 
@@ -65,6 +68,19 @@ function validateFiles(root: string, files: string[], schema: z.ZodType): Summar
   return { checked: files.length, failed };
 }
 
+/** Reads every JSON file; unreadable files are skipped here (validateFiles reports them). */
+function readJsonFiles(root: string, files: string[]): ParsedFile[] {
+  const parsed: ParsedFile[] = [];
+  for (const file of files) {
+    try {
+      parsed.push({ name: relative(root, file), data: JSON.parse(readFileSync(file, "utf8")) });
+    } catch {
+      // Reported by validateFiles.
+    }
+  }
+  return parsed;
+}
+
 async function downloadData(dir: string): Promise<string> {
   const response = await fetch(DATA_TARBALL);
   if (!response.ok) {
@@ -96,12 +112,18 @@ async function main(): Promise<number> {
       return 1;
     }
     const retailers = validateFiles(root, retailerFiles, Retailer);
+    const parsedRetailers = readJsonFiles(root, retailerFiles);
 
     const tariffsDir = join(root, "tariffs");
     let tariffs: Summary | null = null;
+    let parsedTariffs: ParsedFile[] = [];
     if (existsSync(tariffsDir)) {
-      tariffs = validateFiles(root, listJsonFiles(tariffsDir, true), Tariff);
+      const tariffFiles = listJsonFiles(tariffsDir, true);
+      tariffs = validateFiles(root, tariffFiles, Tariff);
+      parsedTariffs = readJsonFiles(root, tariffFiles);
     }
+    const brandErrors = checkBrands(parsedRetailers, parsedTariffs);
+    console.log(`  brand checks: ${brandErrors === 0 ? "OK" : `${brandErrors} error(s)`}`);
 
     console.log("");
     console.log("Summary");
@@ -113,7 +135,7 @@ async function main(): Promise<number> {
         ? `  tariffs:   ${tariffs.checked} checked, ${tariffs.checked - tariffs.failed} valid, ${tariffs.failed} invalid`
         : "  tariffs:   no tariffs/ folder, skipped",
     );
-    const failed = retailers.failed + (tariffs?.failed ?? 0);
+    const failed = retailers.failed + (tariffs?.failed ?? 0) + brandErrors;
     console.log(failed === 0 ? "Result: OK" : `Result: ${failed} invalid file(s)`);
     return failed === 0 ? 0 : 1;
   } finally {
