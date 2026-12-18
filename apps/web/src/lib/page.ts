@@ -3,6 +3,8 @@ import { LOCALES, STRINGS, localePath, type Locale } from "./i18n.js";
 import { countReviewed, DATA_REPO_URL, type LoadResult } from "./retailers.js";
 
 const DATA_LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";
+const X_ACCOUNT_URL = "https://x.com/ModoValle";
+const X_ACCOUNT_HANDLE = "@ModoValle";
 
 /** Public URL of the remote MCP server. */
 export const MCP_URL = "https://mcp.modovalle.app";
@@ -66,6 +68,7 @@ export function renderPage(locale: Locale, result: LoadResult): string {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${t.title}</title>
     <meta name="description" content="${escapeHtml(t.metaDescription)}" />
+    <meta name="twitter:site" content="${X_ACCOUNT_HANDLE}" />
     ${alternates}
     <link rel="alternate" hreflang="x-default" href="/" />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
@@ -102,7 +105,7 @@ export function renderPage(locale: Locale, result: LoadResult): string {
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <p class="footer-meta"><a href="${DATA_LICENSE_URL}">${t.footerLicense}</a> · ${t.footerDaily} · <a href="/llms.txt">llms.txt</a></p>
+        <p class="footer-meta"><a href="${DATA_LICENSE_URL}">${t.footerLicense}</a> · ${t.footerDaily} · <a href="/llms.txt">llms.txt</a> · <a href="${X_ACCOUNT_URL}">X<span class="visually-hidden"> (${X_ACCOUNT_HANDLE})</span></a></p>
         <p class="footer-disclaimer">${t.disclaimer}</p>
         <p class="footer-credit"><a href="https://xavijam.com">by xavijam</a></p>
       </div>
