@@ -11,6 +11,8 @@ import {
   searchRetailers,
   searchTariffs,
   searchTariffsInput,
+  estimateAnnualCost,
+  estimateAnnualCostInput,
 } from "./tools.js";
 
 export const SERVER_NAME = "modovalle";
@@ -35,7 +37,7 @@ export function createServer(): McpServer {
     { name: SERVER_NAME, version: SERVER_VERSION },
     {
       instructions:
-        "Read-only data on Spanish electricity retailers from the open Modo Valle dataset (ModoValle/data, CC BY 4.0). Use search_retailers to find retailers by name or tax id, get_retailer to read one full record and its tariffs, search_tariffs and get_tariff for household tariffs, and dataset_info for counts, the data commit and the licence. Cite the source_url and checked_at of each record. Data is provided for information only.",
+        "Read-only data on Spanish electricity retailers from the open Modo Valle dataset (ModoValle/data, CC BY 4.0). Use search_retailers to find retailers by name or tax id, get_retailer to read one full record and its tariffs, search_tariffs and get_tariff for household tariffs, estimate_annual_cost to rank tariffs by estimated annual cost, and dataset_info for counts, the data commit and the licence. Cite the source_url and checked_at of each record. Data is provided for information only.",
     },
   );
 
@@ -90,6 +92,21 @@ export function createServer(): McpServer {
     (args) => {
       const result = getTariff(args);
       return json(result, !result.found);
+    },
+  );
+
+  server.registerTool(
+    "estimate_annual_cost",
+    {
+      title: "Estimate annual cost",
+      description:
+        "Estimate and rank the annual cost of household electricity tariffs for a given contracted power and annual consumption. Deterministic: it uses only stored ex-tax prices and never invents missing values. Inputs: power_p1_kw (required), power_p2_kw (defaults to power_p1_kw), and either annual_kwh or the split energy_p1_kwh, energy_p2_kwh, energy_p3_kwh (not both). With only annual_kwh, fixed tariffs with a single energy price are costed directly and time-of-use tariffs are excluded with reason requires_period_consumption; with the split, fixed tariffs use p1 + p2 + p3 and time-of-use tariffs use each period. Optional surplus_kwh (default 0), include_taxes (default false), territory (peninsula_balears default, canarias, ceuta_melilla), and filters retailer_id, brand, pricing_type (fixed, time_of_use) and permanence. Results are ranked by total_annual_eur ascending (the ex-tax subtotal when taxes are not applied), ties broken by retailer_id then tariff_id, and paged with limit (default 20, max 100) and offset. Each result has retailer_id, tariff_id, name, brand, pricing_type, permanence, permanence_months, breakdown (energy_eur, power_eur, mandatory_fees_eur, surplus_credit_eur, subtotal_ex_tax_eur, iee_eur, indirect_tax_eur, total_annual_eur), surplus_note, warnings, url, source_url and checked_at. The response echoes the inputs, the tax rates used (rates version 2026-06: IEE 5.11269632 %; IVA 21 % in peninsula_balears; IGIC 0 % in canarias for contracted power up to 10 kW; IPSI 1 % for Melilla, Ceuta rate not confirmed), comparable_count, excluded_count, excluded_by_reason and a short excluded_sample. Exclusion reasons: discontinued, indexed, flat_fee, unsupported_pricing_type, unusual, unsupported_energy_periods, requires_period_consumption, missing_ex_tax_prices, not_published_required_field, unknown_mandatory_fees, unknown_mandatory_fees_tax_regime, outside_territory. When taxes are applied, tariffs with mandatory fees above 0 are excluded with unknown_mandatory_fees_tax_regime, because the data does not say whether a mandatory fee is subject to the electricity tax; with include_taxes false they stay comparable, since all amounts are ex-tax. Estimates exclude promotions, introductory offers and conditional discounts, and regulated meter rental and social bonus financing. Always confirm the current price with the retailer before signing a contract.",
+      inputSchema: estimateAnnualCostInput,
+      annotations: READ_ONLY,
+    },
+    (args) => {
+      const result = estimateAnnualCost(args);
+      return json(result, result.error);
     },
   );
 

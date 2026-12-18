@@ -87,7 +87,7 @@ function textOf(result: Awaited<ReturnType<Client["callTool"]>>): Record<string,
 }
 
 describe("MCP over Streamable HTTP (end to end)", () => {
-  it("lists and calls the five tools", async () => {
+  it("lists and calls the six tools", async () => {
     const client = new Client({ name: "e2e", version: "0.0.0" });
     const transport = new StreamableHTTPClientTransport(new URL(baseUrl + "/mcp"), {
       fetch: recordingFetch,
@@ -97,6 +97,7 @@ describe("MCP over Streamable HTTP (end to end)", () => {
     const tools = await client.listTools();
     expect(tools.tools.map((t) => t.name).sort()).toEqual([
       "dataset_info",
+      "estimate_annual_cost",
       "get_retailer",
       "get_tariff",
       "search_retailers",
@@ -196,6 +197,37 @@ describe("MCP over Streamable HTTP (end to end)", () => {
     }[]) {
       expect(t.surplus_compensation?.type).toBe("fixed");
     }
+
+    const estimate = textOf(
+      await client.callTool({
+        name: "estimate_annual_cost",
+        arguments: {
+          power_p1_kw: 4.6,
+          power_p2_kw: 4.6,
+          energy_p1_kwh: 1000,
+          energy_p2_kwh: 1000,
+          energy_p3_kwh: 1500,
+          include_taxes: true,
+          territory: "peninsula_balears",
+          limit: 5,
+        },
+      }),
+    );
+    expect(estimate.error).toBe(false);
+    expect(estimate.comparable_count).toBeGreaterThan(0);
+    const ranked = estimate.results as { breakdown: { total_annual_eur: number } }[];
+    expect(ranked.length).toBeLessThanOrEqual(5);
+    for (let i = 1; i < ranked.length; i++) {
+      expect(ranked[i]!.breakdown.total_annual_eur).toBeGreaterThanOrEqual(
+        ranked[i - 1]!.breakdown.total_annual_eur,
+      );
+    }
+    expect((estimate.taxes as { applied: boolean }).applied).toBe(true);
+    const badEstimate = await client.callTool({
+      name: "estimate_annual_cost",
+      arguments: { power_p1_kw: 4.6 },
+    });
+    expect(badEstimate.isError).toBe(true);
 
     const missingTariff = await client.callTool({
       name: "get_tariff",

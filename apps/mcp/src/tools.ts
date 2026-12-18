@@ -31,6 +31,18 @@ import {
   serviceAreaOf,
   surplusSummary,
 } from "./normalize.js";
+import {
+  EXCLUSION_REASONS,
+  TAX_RATES_VERSION,
+  TERRITORIES,
+  compareResults,
+  evaluateTariff,
+  territoryTaxes,
+  type EstimateInput,
+  type EstimateResult,
+  type ExclusionReason,
+  type Territory,
+} from "./estimate.js";
 
 export const DEFAULT_LIMIT = 20;
 export const MAX_LIMIT = 100;
@@ -450,5 +462,247 @@ export function getTariff(
     license: LICENSE,
     license_url: LICENSE_URL,
     disclaimer: DISCLAIMER,
+  };
+}
+
+export const ESTIMATE_PRICING_TYPES = ["fixed", "time_of_use"] as const;
+
+const kwh = (description: string) => z.number().nonnegative().optional().describe(description);
+
+export const estimateAnnualCostInput = {
+  power_p1_kw: z
+    .number()
+    .positive()
+    .describe("Contracted power in power period P1 (punta), in kW, e.g. 4.6."),
+  power_p2_kw: z
+    .number()
+    .positive()
+    .optional()
+    .describe(
+      "Contracted power in power period P2 (valle), in kW. Defaults to power_p1_kw when omitted.",
+    ),
+  annual_kwh: kwh(
+    "Total annual consumption in kWh, without a period split. Only fixed (single energy price) tariffs can be costed this way; time-of-use tariffs are excluded with reason requires_period_consumption, because no period split is assumed. Give either annual_kwh or the energy_p1_kwh/energy_p2_kwh/energy_p3_kwh split, not both.",
+  ),
+  energy_p1_kwh: kwh(
+    "Annual consumption in energy period P1 (punta), in kWh. Omitted periods count as 0.",
+  ),
+  energy_p2_kwh: kwh(
+    "Annual consumption in energy period P2 (llano), in kWh. Omitted periods count as 0.",
+  ),
+  energy_p3_kwh: kwh(
+    "Annual consumption in energy period P3 (valle), in kWh. Omitted periods count as 0.",
+  ),
+  surplus_kwh: kwh(
+    "Annual solar surplus fed into the grid, in kWh. Default 0. Credited only when the tariff offers a fixed surplus price stored ex-tax, and capped at the energy term.",
+  ),
+  include_taxes: z
+    .boolean()
+    .optional()
+    .describe(
+      "true to add the electricity tax (IEE) and VAT/IGIC/IPSI to the annual total; false for ex-tax totals. Default false. The response echoes the value and the rates.",
+    ),
+  territory: z
+    .enum(TERRITORIES)
+    .optional()
+    .describe(
+      "Tax territory: 'peninsula_balears' (VAT), 'canarias' (IGIC) or 'ceuta_melilla' (IPSI). Default 'peninsula_balears'. Also used to exclude tariffs whose retailer clearly does not serve that territory.",
+    ),
+  retailer_id: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "Only tariffs of this retailer. Retailer id (slug), as returned by search_retailers.",
+    ),
+  brand: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe("Only tariffs sold under this commercial brand, case- and accent-insensitive."),
+  pricing_type: z
+    .enum(ESTIMATE_PRICING_TYPES)
+    .optional()
+    .describe("Only tariffs of this pricing type: 'fixed' or 'time_of_use'."),
+  permanence: z
+    .boolean()
+    .optional()
+    .describe(
+      "true for tariffs with permanence, false for tariffs explicitly without permanence. Unknown permanence matches neither.",
+    ),
+  limit: z
+    .int()
+    .min(1)
+    .max(MAX_LIMIT)
+    .optional()
+    .describe(`Maximum number of results to return (1-${MAX_LIMIT}). Default ${DEFAULT_LIMIT}.`),
+  offset: z
+    .int()
+    .min(0)
+    .optional()
+    .describe("Number of ranked results to skip, for paging. Default 0."),
+};
+
+export type EstimateAnnualCostArgs = {
+  power_p1_kw: number;
+  power_p2_kw?: number | undefined;
+  annual_kwh?: number | undefined;
+  energy_p1_kwh?: number | undefined;
+  energy_p2_kwh?: number | undefined;
+  energy_p3_kwh?: number | undefined;
+  surplus_kwh?: number | undefined;
+  include_taxes?: boolean | undefined;
+  territory?: Territory | undefined;
+  retailer_id?: string | undefined;
+  brand?: string | undefined;
+  pricing_type?: (typeof ESTIMATE_PRICING_TYPES)[number] | undefined;
+  permanence?: boolean | undefined;
+  limit?: number | undefined;
+  offset?: number | undefined;
+};
+
+export const ESTIMATE_ASSUMPTIONS = [
+  "Annual cost for one year of 365 days, using the stored ex-tax prices (taxes.ex_tax).",
+  "Energy: fixed tariffs use the single energy price times total kWh; time-of-use tariffs use each P1/P2/P3 consumption times its period price.",
+  "Power: (power_p1_kw x P1 price + power_p2_kw x P2 price) in EUR/kW/day ex-tax x 365. EUR/kW/year prices are divided by 365 and EUR/kW/month prices multiplied by 12/365.",
+  "Mandatory fees: monthly ex-tax fees x 12. Tariffs whose mandatory fees are not published or have an unknown amount or tax basis are excluded.",
+  "Surplus: credited only for a fixed surplus price stored ex-tax, and never more than the energy term.",
+  "Taxes, when include_taxes is true: IEE on the electricity base (energy - surplus credit + power), then VAT/IGIC/IPSI on that base + IEE.",
+  "Mandatory fees can be subject to IEE plus VAT/IGIC/IPSI or to VAT/IGIC/IPSI only, and fees[] has no structured field that says which. When taxes are applied, tariffs with mandatory fees above 0 are excluded with reason unknown_mandatory_fees_tax_regime. When taxes are not applied, they stay comparable because all amounts are ex-tax.",
+  "Excludes promotions, introductory offers (intro_offer) and conditional discounts (extras).",
+  "Excludes regulated meter rental and social bonus financing.",
+  "Excluded from the ranking: indexed and flat-fee tariffs, unusual tariffs, discontinued tariffs, tariffs without stored ex-tax prices or with missing required prices, tariffs with unknown mandatory fees, time-of-use tariffs when no period split is given, and tariffs whose retailer clearly does not serve the territory.",
+  "No missing value is invented.",
+];
+
+export function estimateAnnualCost(args: EstimateAnnualCostArgs, ds: Dataset = getDataset()) {
+  const split =
+    args.energy_p1_kwh !== undefined ||
+    args.energy_p2_kwh !== undefined ||
+    args.energy_p3_kwh !== undefined;
+  const fail = (message: string) => ({
+    error: true as const,
+    message,
+    ...datasetRef(ds),
+  });
+  if (split && args.annual_kwh !== undefined) {
+    return fail(
+      "Give either annual_kwh or the energy_p1_kwh/energy_p2_kwh/energy_p3_kwh split, not both.",
+    );
+  }
+  if (!split && args.annual_kwh === undefined) {
+    return fail("Give annual_kwh or the energy_p1_kwh/energy_p2_kwh/energy_p3_kwh split.");
+  }
+  if (
+    split &&
+    (args.energy_p1_kwh ?? 0) + (args.energy_p2_kwh ?? 0) + (args.energy_p3_kwh ?? 0) <= 0
+  ) {
+    return fail(
+      "The energy_p1_kwh/energy_p2_kwh/energy_p3_kwh split must add up to more than 0 kWh.",
+    );
+  }
+
+  const territory = args.territory ?? "peninsula_balears";
+  const includeTaxes = args.include_taxes ?? false;
+  const powerP2 = args.power_p2_kw ?? args.power_p1_kw;
+  const input: EstimateInput = {
+    power_p1_kw: args.power_p1_kw,
+    power_p2_kw: powerP2,
+    annual_kwh: args.annual_kwh,
+    energy_p1_kwh: args.energy_p1_kwh,
+    energy_p2_kwh: args.energy_p2_kwh,
+    energy_p3_kwh: args.energy_p3_kwh,
+    surplus_kwh: args.surplus_kwh ?? 0,
+    include_taxes: includeTaxes,
+    territory,
+  };
+  const taxes = territoryTaxes(territory, Math.max(args.power_p1_kw, powerP2));
+
+  const retailerId = args.retailer_id?.trim().toLowerCase();
+  const brandKey = args.brand === undefined ? undefined : normaliseText(args.brand);
+  const candidates = ds.tariffs.filter((t) => {
+    if (retailerId !== undefined && t.retailer_id.toLowerCase() !== retailerId) return false;
+    if (brandKey !== undefined && t.brandKey !== brandKey) return false;
+    if (args.pricing_type !== undefined && t.pricing_type !== args.pricing_type) return false;
+    if (args.permanence !== undefined && permanenceOf(t.record).permanence !== args.permanence) {
+      return false;
+    }
+    return true;
+  });
+
+  const results: EstimateResult[] = [];
+  const excludedByReason: Record<string, number> = {};
+  for (const reason of EXCLUSION_REASONS) excludedByReason[reason] = 0;
+  const excludedSample: { retailer_id: string; tariff_id: string; reason: ExclusionReason }[] = [];
+  for (const t of candidates) {
+    const outcome = evaluateTariff(t, ds.byId.get(t.retailer_id)?.record, input, taxes);
+    if (outcome.ok) {
+      results.push(outcome.result);
+    } else {
+      excludedByReason[outcome.reason] = (excludedByReason[outcome.reason] ?? 0) + 1;
+      if (excludedSample.length < 10) {
+        excludedSample.push({
+          retailer_id: t.retailer_id,
+          tariff_id: t.tariff_id,
+          reason: outcome.reason,
+        });
+      }
+    }
+  }
+  results.sort(compareResults);
+  const limit = args.limit ?? DEFAULT_LIMIT;
+  const offset = args.offset ?? 0;
+  const excludedCount = candidates.length - results.length;
+  const taxesApplied = includeTaxes && taxes.indirect_tax_rate !== null;
+
+  return {
+    error: false as const,
+    inputs: {
+      power_p1_kw: args.power_p1_kw,
+      power_p2_kw: powerP2,
+      power_p2_kw_defaulted: args.power_p2_kw === undefined,
+      annual_kwh: args.annual_kwh ?? null,
+      energy_p1_kwh: split ? (args.energy_p1_kwh ?? 0) : null,
+      energy_p2_kwh: split ? (args.energy_p2_kwh ?? 0) : null,
+      energy_p3_kwh: split ? (args.energy_p3_kwh ?? 0) : null,
+      surplus_kwh: input.surplus_kwh,
+      include_taxes: includeTaxes,
+      territory,
+    },
+    taxes: {
+      applied: taxesApplied,
+      territory,
+      rates_version: TAX_RATES_VERSION,
+      electricity_tax_rate: taxes.electricity_tax_rate,
+      indirect_tax_name: taxes.indirect_tax_name,
+      indirect_tax_rate: taxes.indirect_tax_rate,
+      note: taxes.note,
+      excluded_regulated_charges:
+        "Regulated meter rental and social bonus financing are not included.",
+      mandatory_fees_tax_regime:
+        "Whether a mandatory fee is subject to IEE is not stored in a structured field. When taxes are applied, tariffs with mandatory fees above 0 are excluded (unknown_mandatory_fees_tax_regime); when taxes are not applied, they are included ex-tax.",
+    },
+    filters: {
+      retailer_id: args.retailer_id ?? null,
+      brand: args.brand ?? null,
+      pricing_type: args.pricing_type ?? null,
+      permanence: args.permanence ?? null,
+    },
+    candidates: candidates.length,
+    comparable_count: results.length,
+    excluded_count: excludedCount,
+    excluded_by_reason: excludedByReason,
+    excluded_sample: excludedSample,
+    offset,
+    limit,
+    results: results.slice(offset, offset + limit),
+    assumptions: ESTIMATE_ASSUMPTIONS,
+    ...datasetRef(ds),
+    license: LICENSE,
+    license_url: LICENSE_URL,
+    disclaimer:
+      "Estimates are indicative and exclude promotions and discounts. Always check the current price with the retailer before signing a contract.",
   };
 }

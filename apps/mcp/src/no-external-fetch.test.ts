@@ -74,7 +74,7 @@ afterAll(async () => {
 });
 
 describe("no external fetch at request time", () => {
-  it("serves all five tools, including the tariff tools, without any network call", async () => {
+  it("serves all six tools, including the estimate tool, without any network call", async () => {
     const realFetch = globalThis.fetch;
     const spies = [
       vi.spyOn(globalThis, "fetch").mockImplementation(blocked("fetch")),
@@ -115,6 +115,10 @@ describe("no external fetch at request time", () => {
         { name: "search_retailers", arguments: { query: "energia", limit: 5 } },
         { name: "get_retailer", arguments: { id: "electra-norte" } },
         { name: "search_tariffs", arguments: { retailer_id: "a-tu-lado-energia", limit: 5 } },
+        {
+          name: "estimate_annual_cost",
+          arguments: { power_p1_kw: 4.6, annual_kwh: 3000, surplus_kwh: 500, include_taxes: true },
+        },
         {
           name: "get_tariff",
           arguments: { retailer_id: "a-tu-lado-energia", tariff_id: "discriminacion-horaria" },
