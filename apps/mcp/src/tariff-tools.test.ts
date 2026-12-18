@@ -191,3 +191,139 @@ describe("dataset_info tariffs", () => {
     expect(info.tariffs).toBe(ds.tariffs.length);
   });
 });
+
+describe("search_tariffs polish", () => {
+  const ds = buildDataset({
+    source: { repo: "ModoValle/data", ref: "main", commit: COMMIT, commit_date: null },
+    retailers: [
+      {
+        file: "alpha.json",
+        record: {
+          id: "alpha",
+          name: "alpha",
+          status: "active",
+          service_area: ["Canarias"],
+          scope: ["GC"],
+        },
+      },
+      {
+        file: "beta.json",
+        record: { id: "beta", name: "beta", status: "active", service_area: null, scope: ["P"] },
+      },
+    ],
+    tariffs: [
+      tariff("alpha", "locked", {
+        taxes: {
+          prices_include_taxes: "both",
+          ex_tax: {
+            energy_price_eur_kwh: { p1: 0.12, p2: null, p3: null },
+            power_price: { unit: "eur_kw_year", p1: 36.5, p2: 18.25 },
+          },
+        },
+        power_price: { unit: "eur_kw_year", p1: 36.5, p2: 18.25 },
+        lock_in: { permanence: true, duration_months: 12 },
+        surplus_compensation: {
+          offered: true,
+          type: "fixed",
+          price: { value: 0.06, includes_taxes: false },
+        },
+        fees: [
+          {
+            name: "fixed fee",
+            kind: "management_fee",
+            amount: 0.1,
+            unit: "eur_day",
+            includes_taxes: false,
+            optional: null,
+            condition: null,
+          },
+        ],
+      }),
+      tariff("alpha", "free", {
+        taxes: { prices_include_taxes: null, ex_tax: null },
+        lock_in: { permanence: false, duration_months: null },
+        surplus_compensation: { offered: false, type: "none", price: null },
+        fees: [],
+        not_published: ["/fees"],
+      }),
+      tariff("beta", "unknown", {
+        lock_in: { permanence: null, duration_months: null },
+        surplus_compensation: { offered: true, type: "indexed", price: null },
+        fees: [],
+      }),
+    ],
+  });
+  const item = (id: string) => {
+    const r = searchTariffs({}, ds).results.find((x) => x.tariff_id === id);
+    if (!r) throw new Error("missing " + id);
+    return r;
+  };
+
+  it("adds ex-tax fields and keeps the published prices", () => {
+    const locked = item("locked");
+    expect(locked.prices_include_taxes).toBe("both");
+    expect(locked.prices_ex_tax).toBe(true);
+    expect(locked.energy_price_eur_kwh).toEqual({ p1: 0.12, p2: null, p3: null });
+    expect(locked.energy_price_eur_kwh_ex_tax).toEqual({ p1: 0.12, p2: null, p3: null });
+    expect(locked.power_price).toEqual({ unit: "eur_kw_year", p1: 36.5, p2: 18.25 });
+    expect(locked.power_price_eur_kw_day_ex_tax).toEqual({ p1: 0.1, p2: 0.05 });
+
+    const free = item("free");
+    expect(free.prices_ex_tax).toBe(false);
+    expect(free.energy_price_eur_kwh_ex_tax).toBeNull();
+    expect(free.power_price_eur_kw_day_ex_tax).toBeNull();
+  });
+
+  it("summarises mandatory fees, surplus compensation, permanence and service area", () => {
+    const locked = item("locked");
+    expect(locked.mandatory_fees_eur_month_ex_tax).toBe(3.041667);
+    expect(locked.mandatory_fees_count).toBe(1);
+    expect(locked.surplus_compensation).toEqual({
+      offered: true,
+      type: "fixed",
+      price_eur_kwh: 0.06,
+      price_includes_taxes: false,
+    });
+    expect(locked.permanence).toBe(true);
+    expect(locked.permanence_months).toBe(12);
+    expect(locked.service_area).toEqual({ service_area: ["Canarias"], scope: ["GC"] });
+
+    const free = item("free");
+    expect(free.mandatory_fees_eur_month_ex_tax).toBeNull();
+    expect(free.mandatory_fees_count).toBeNull();
+    expect(free.permanence).toBe(false);
+    expect(free.permanence_months).toBeNull();
+
+    const unknown = item("unknown");
+    expect(unknown.mandatory_fees_eur_month_ex_tax).toBe(0);
+    expect(unknown.surplus_compensation?.type).toBe("indexed");
+    expect(unknown.permanence).toBeNull();
+    expect(unknown.service_area).toEqual({ service_area: null, scope: ["P"] });
+  });
+
+  it("filters by permanence, leaving unknown permanence out of both values", () => {
+    expect(searchTariffs({ permanence: true }, ds).results.map((r) => r.tariff_id)).toEqual([
+      "locked",
+    ]);
+    expect(searchTariffs({ permanence: false }, ds).results.map((r) => r.tariff_id)).toEqual([
+      "free",
+    ]);
+    expect(searchTariffs({ permanence: false }, ds).filters.permanence).toBe(false);
+  });
+
+  it("filters by surplus compensation and surplus type", () => {
+    expect(
+      searchTariffs({ has_surplus_compensation: true }, ds).results.map((r) => r.tariff_id),
+    ).toEqual(["locked", "unknown"]);
+    expect(
+      searchTariffs({ has_surplus_compensation: false }, ds).results.map((r) => r.tariff_id),
+    ).toEqual(["free"]);
+    expect(searchTariffs({ surplus_type: "indexed" }, ds).results.map((r) => r.tariff_id)).toEqual([
+      "unknown",
+    ]);
+    expect(searchTariffs({ surplus_type: "none" }, ds).results.map((r) => r.tariff_id)).toEqual([
+      "free",
+    ]);
+    expect(searchTariffs({ surplus_type: "fixed", permanence: false }, ds).total_matches).toBe(0);
+  });
+});

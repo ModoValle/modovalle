@@ -20,6 +20,17 @@ import {
   type IndexedTariff,
   findBrand,
 } from "./dataset.js";
+import {
+  SURPLUS_TYPES,
+  energyPricesExTax,
+  hasExTaxPrices,
+  hasSurplusCompensation,
+  mandatoryFees,
+  permanenceOf,
+  powerPricesEurKwDayExTax,
+  serviceAreaOf,
+  surplusSummary,
+} from "./normalize.js";
 
 export const DEFAULT_LIMIT = 20;
 export const MAX_LIMIT = 100;
@@ -259,6 +270,24 @@ export const searchTariffsInput = {
     .describe(
       "Only tariffs sold under this commercial brand, matched against the tariff's brand name, case- and accent-insensitive, e.g. 'Chippio'. Tariffs without a brand never match this filter.",
     ),
+  permanence: z
+    .boolean()
+    .optional()
+    .describe(
+      "Filter by lock-in (permanencia): true for tariffs with permanence, false for tariffs that explicitly have no permanence. Tariffs whose permanence is not published match neither value. Omit for all.",
+    ),
+  has_surplus_compensation: z
+    .boolean()
+    .optional()
+    .describe(
+      "Filter by surplus compensation for self-consumption (compensacion de excedentes): true for tariffs that offer it, false for tariffs that explicitly do not. Tariffs where this is not published match neither value. Omit for all.",
+    ),
+  surplus_type: z
+    .enum(SURPLUS_TYPES)
+    .optional()
+    .describe(
+      "Filter by surplus compensation type: 'fixed' (a published EUR/kWh price), 'indexed' (follows an index), 'none' (no compensation offered) or 'not_published' (price or availability not published). Omit for all.",
+    ),
   limit: z
     .int()
     .min(1)
@@ -278,6 +307,9 @@ export type SearchTariffsArgs = {
   status?: (typeof TARIFF_STATUS)[number] | undefined;
   unusual?: boolean | undefined;
   brand?: string | undefined;
+  permanence?: boolean | undefined;
+  has_surplus_compensation?: boolean | undefined;
+  surplus_type?: (typeof SURPLUS_TYPES)[number] | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
 };
@@ -315,6 +347,18 @@ export function searchTariffs(args: SearchTariffsArgs, ds: Dataset = getDataset(
     if (args.pricing_type !== undefined && t.pricing_type !== args.pricing_type) return false;
     if (args.status !== undefined && t.status !== args.status) return false;
     if (args.unusual !== undefined && t.unusual !== args.unusual) return false;
+    if (args.permanence !== undefined && permanenceOf(t.record).permanence !== args.permanence) {
+      return false;
+    }
+    if (
+      args.has_surplus_compensation !== undefined &&
+      hasSurplusCompensation(t.record) !== args.has_surplus_compensation
+    ) {
+      return false;
+    }
+    if (args.surplus_type !== undefined && surplusSummary(t.record)?.type !== args.surplus_type) {
+      return false;
+    }
     return true;
   });
   const page = matches.slice(offset, offset + limit);
@@ -325,30 +369,47 @@ export function searchTariffs(args: SearchTariffsArgs, ds: Dataset = getDataset(
       status: args.status ?? null,
       unusual: args.unusual ?? null,
       brand: args.brand ?? null,
+      permanence: args.permanence ?? null,
+      has_surplus_compensation: args.has_surplus_compensation ?? null,
+      surplus_type: args.surplus_type ?? null,
     },
     total_matches: matches.length,
     offset,
     limit,
-    results: page.map((t) => ({
-      retailer_id: t.retailer_id,
-      tariff_id: t.tariff_id,
-      name: t.record.name ?? null,
-      brand: t.brand,
-      pricing_type: t.pricing_type,
-      status: t.status,
-      unusual: t.unusual,
-      energy_periods: t.record.energy_periods ?? null,
-      energy_price_eur_kwh: t.record.energy_price_eur_kwh ?? null,
-      energy_price_unit: t.record.energy_price_unit ?? null,
-      power_price: t.record.power_price ?? null,
-      prices_include_taxes:
-        typeof t.record.taxes === "object" && t.record.taxes !== null
-          ? ((t.record.taxes as Record<string, unknown>).prices_include_taxes ?? null)
-          : null,
-      url: t.record.url ?? null,
-      source_url: t.source_url,
-      checked_at: t.record.checked_at ?? null,
-    })),
+    results: page.map((t) => {
+      const fees = mandatoryFees(t.record);
+      const lock = permanenceOf(t.record);
+      return {
+        retailer_id: t.retailer_id,
+        tariff_id: t.tariff_id,
+        name: t.record.name ?? null,
+        brand: t.brand,
+        pricing_type: t.pricing_type,
+        status: t.status,
+        unusual: t.unusual,
+        energy_periods: t.record.energy_periods ?? null,
+        energy_price_eur_kwh: t.record.energy_price_eur_kwh ?? null,
+        energy_price_unit: t.record.energy_price_unit ?? null,
+        power_price: t.record.power_price ?? null,
+        prices_include_taxes:
+          typeof t.record.taxes === "object" && t.record.taxes !== null
+            ? ((t.record.taxes as Record<string, unknown>).prices_include_taxes ?? null)
+            : null,
+        prices_ex_tax: hasExTaxPrices(t.record),
+        energy_price_eur_kwh_ex_tax: energyPricesExTax(t.record),
+        power_price_eur_kw_day_ex_tax: powerPricesEurKwDayExTax(t.record),
+        mandatory_fees_eur_month_ex_tax: fees.eur_month_ex_tax,
+        mandatory_fees_count: fees.count,
+        optional_fees_count: fees.optional_count,
+        surplus_compensation: surplusSummary(t.record),
+        permanence: lock.permanence,
+        permanence_months: lock.permanence_months,
+        service_area: serviceAreaOf(ds.byId.get(t.retailer_id)?.record),
+        url: t.record.url ?? null,
+        source_url: t.source_url,
+        checked_at: t.record.checked_at ?? null,
+      };
+    }),
     ...datasetRef(ds),
     license: LICENSE,
     license_url: LICENSE_URL,
