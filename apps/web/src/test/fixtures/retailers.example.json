@@ -2,59 +2,82 @@
   {
     "id": "example-energy",
     "name": "Example Energy",
-    "scope": ["N"],
     "website": "https://example.com/",
-    "sells_to_households": "yes",
-    "unclear_reason": null,
-    "prices_url": "https://example.com/prices",
-    "evidence_url": "https://example.com/",
     "membership_required": null,
-    "service_area": null
+    "service_area": null,
+    "electricity": {
+      "scope": ["N"],
+      "sells_to_households": "yes",
+      "unclear_reason": null,
+      "prices_url": "https://example.com/prices",
+      "evidence_url": "https://example.com/"
+    },
+    "gas": null
   },
   {
     "id": "example-coop",
     "name": "Example Cooperative",
-    "scope": ["V"],
     "website": "https://example.org/",
-    "sells_to_households": "yes",
-    "unclear_reason": null,
-    "prices_url": null,
-    "evidence_url": "https://example.org/rates",
-    "membership_required": { "required": true, "fee": 10, "notes": "Fictional fixture." },
-    "service_area": ["Example Town", "Example Village"]
+    "membership_required": {
+      "required": true,
+      "fee": 10,
+      "notes": "Fictional fixture."
+    },
+    "service_area": ["Example Town", "Example Village"],
+    "electricity": {
+      "scope": ["V"],
+      "sells_to_households": "yes",
+      "unclear_reason": null,
+      "prices_url": null,
+      "evidence_url": "https://example.org/rates"
+    },
+    "gas": null
   },
   {
     "id": "sample-power",
     "name": "Sample Power",
-    "scope": ["P", "SB"],
     "website": "https://example.net/",
-    "sells_to_households": "no_public_prices",
-    "unclear_reason": null,
-    "prices_url": null,
-    "evidence_url": null,
-    "membership_required": { "required": false, "fee": null, "notes": null },
-    "service_area": null
+    "membership_required": {
+      "required": false,
+      "fee": null,
+      "notes": null
+    },
+    "service_area": null,
+    "electricity": {
+      "scope": ["P", "SB"],
+      "sells_to_households": "no_public_prices",
+      "unclear_reason": null,
+      "prices_url": null,
+      "evidence_url": null
+    },
+    "gas": null
   },
   {
     "id": "demo-luz",
     "name": "Demo Luz <script>",
-    "scope": [],
     "website": "javascript:alert(1)",
-    "sells_to_households": "unclear",
-    "unclear_reason": "website_down",
-    "prices_url": null,
-    "evidence_url": null,
     "membership_required": null,
-    "service_area": null
+    "service_area": null,
+    "electricity": {
+      "scope": [],
+      "sells_to_households": "unclear",
+      "unclear_reason": "website_down",
+      "prices_url": null,
+      "evidence_url": null
+    },
+    "gas": null
   },
   {
     "id": "placeholder-electric",
     "name": "Placeholder Electric",
-    "scope": ["GC"],
     "website": null,
-    "sells_to_households": "no",
-    "unclear_reason": null,
-    "prices_url": null,
-    "evidence_url": null
+    "electricity": {
+      "scope": ["GC"],
+      "sells_to_households": "no",
+      "unclear_reason": null,
+      "prices_url": null,
+      "evidence_url": null
+    },
+    "gas": null
   }
 ]

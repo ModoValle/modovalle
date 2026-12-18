@@ -7,7 +7,7 @@ const retailer = (id: string, brands?: unknown) => ({
   data: { id, ...(brands === undefined ? {} : { brands }) },
 });
 const tariff = (retailerId: string, tariffId: string, brand?: unknown) => ({
-  name: `tariffs/${retailerId}/${tariffId}.json`,
+  name: `tariffs/electricity/${retailerId}/${tariffId}.json`,
   data: { retailer_id: retailerId, tariff_id: tariffId, ...(brand === undefined ? {} : { brand }) },
 });
 

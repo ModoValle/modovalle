@@ -4,8 +4,8 @@
  * Resolves the data commit (MODOVALLE_DATA_REF when set, otherwise the latest commit of
  * ModoValle/data main), downloads the repository at
  * exactly that commit, and writes one bundle with every retailer record plus the
- * commit SHA and its commit date, plus the list of JSON Schema files in `schemas/` and every tariff file in
- * `tariffs/<retailer_id>/<tariff_id>.json`.
+ * commit SHA and its commit date, plus the list of JSON Schema files in `schemas/` and every electricity tariff file in
+ * `tariffs/electricity/<retailer_id>/<tariff_id>.json`.
  * The website count and the MCP server both read
  * this bundle, so a build always ships one consistent snapshot of the latest data.
  *
@@ -41,7 +41,7 @@ export interface BundledSchema {
 }
 
 export interface BundledTariff {
-  /** Path inside tariffs/, e.g. "iberdrola/plan-estable.json". */
+  /** Path inside tariffs/, e.g. "electricity/iberdrola/plan-estable.json". */
   file: string;
   /** The record exactly as published. */
   record: Record<string, unknown>;
@@ -59,7 +59,7 @@ export interface DataBundle {
   retailers: BundledRetailer[];
   /** JSON Schema files in schemas/ at the bundled commit. Empty when the folder is missing. */
   schemas: BundledSchema[];
-  /** Tariff files in tariffs/<retailer_id>/. Empty when the folder is missing. */
+  /** Electricity tariff files in tariffs/electricity/<retailer_id>/. Empty when the folder is missing. */
   tariffs: BundledTariff[];
 }
 
@@ -137,13 +137,14 @@ async function readRetailers(dir: string): Promise<BundledRetailer[]> {
 }
 
 /**
- * Reads every tariffs/<retailer_id>/<tariff_id>.json file. A missing folder gives an
- * empty list. Files are sorted by path, so the bundle is deterministic.
+ * Reads every tariffs/electricity/<retailer_id>/<tariff_id>.json file. A missing folder
+ * gives an empty list. Files are sorted by path, so the bundle is deterministic.
  */
 export async function readTariffs(dir: string): Promise<BundledTariff[]> {
+  const baseDir = join(dir, "tariffs", "electricity");
   let retailerDirs: string[];
   try {
-    retailerDirs = (await readdir(join(dir, "tariffs"), { withFileTypes: true }))
+    retailerDirs = (await readdir(baseDir, { withFileTypes: true }))
       .filter((e) => e.isDirectory())
       .map((e) => e.name)
       .sort();
@@ -153,14 +154,12 @@ export async function readTariffs(dir: string): Promise<BundledTariff[]> {
   }
   const tariffs: BundledTariff[] = [];
   for (const retailerDir of retailerDirs) {
-    const files = (await readdir(join(dir, "tariffs", retailerDir)))
+    const files = (await readdir(join(baseDir, retailerDir)))
       .filter((f) => f.endsWith(".json") && !f.startsWith("."))
       .sort();
     for (const name of files) {
-      const file = `${retailerDir}/${name}`;
-      const parsed: unknown = JSON.parse(
-        await readFile(join(dir, "tariffs", retailerDir, name), "utf8"),
-      );
+      const file = `electricity/${retailerDir}/${name}`;
+      const parsed: unknown = JSON.parse(await readFile(join(baseDir, retailerDir, name), "utf8"));
       if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
         throw new Error(`tariffs/${file} is not a JSON object`);
       }

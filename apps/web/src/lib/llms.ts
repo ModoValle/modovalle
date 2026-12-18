@@ -23,8 +23,18 @@ export interface LlmsBundle {
   tariffs?: { file: string; record: Record<string, unknown> }[];
 }
 
+function electricityStatus(record: Record<string, unknown>): unknown {
+  if ("electricity" in record) {
+    const elec = record.electricity;
+    return typeof elec === "object" && elec !== null
+      ? (elec as Record<string, unknown>).status
+      : null;
+  }
+  return record.status;
+}
+
 function count(records: Record<string, unknown>[], status: string): number {
-  return records.filter((r) => r.status === status).length;
+  return records.filter((r) => electricityStatus(r) === status).length;
 }
 
 function dataCommitLine(bundle: LlmsBundle): string | null {
@@ -102,8 +112,13 @@ export function renderLlmsTxt(bundle: LlmsBundle): string {
   }
   const tariffs = (bundle.tariffs ?? []).map((t) => t.record);
   if (tariffs.length > 0) {
-    const tariffRetailers = new Set((bundle.tariffs ?? []).map((t) => t.file.split("/")[0] ?? ""))
-      .size;
+    const tariffRetailers = new Set(
+      (bundle.tariffs ?? []).map((t) => {
+        if (typeof t.record.retailer_id === "string") return t.record.retailer_id;
+        const parts = t.file.split("/");
+        return parts[parts.length - 2] ?? "";
+      }),
+    ).size;
     const byType = ["fixed", "time_of_use", "indexed", "flat_fee"].map(
       (k) => tariffs.filter((t) => t.pricing_type === k).length + " " + k,
     );
@@ -164,7 +179,7 @@ export function renderLlmsTxt(bundle: LlmsBundle): string {
       ", max " +
       MAX_LIMIT +
       ") and `offset` (default 0). Returns compact results with the published energy and power prices, plus ex-tax comparison fields (`prices_ex_tax`, `energy_price_eur_kwh_ex_tax`, `power_price_eur_kw_day_ex_tax`, converted to EUR/kW/day with 365 days per year and 365/12 days per month; null when it cannot be determined), `mandatory_fees_eur_month_ex_tax` (0 when there are no mandatory fees, null when unknown), a `surplus_compensation` summary, `permanence` and `permanence_months`, and the retailer's `service_area` and census `scope`.",
-    "  - `get_tariff`: the full published record of one tariff, by `retailer_id` and `tariff_id`, including its `evidence` and `checked_at`, plus `brand_details` (the brand's name, website and prices_url from the retailer's brands) when the tariff is sold under a listed brand.",
+    "  - `get_tariff`: the full published record of one tariff, by `retailer_id` and `tariff_id`, including its `evidence` and `checked_at`, plus `brand_details` (the brand's name, website, `electricity_prices_url` and optional `gas_prices_url` from the retailer's brands) when the tariff is sold under a listed brand.",
     "  - `estimate_annual_cost`: estimate and rank the annual cost of household tariffs for `power_p1_kw` (required), optional `power_p2_kw` (defaults to `power_p1_kw`), and either `annual_kwh` or the split `energy_p1_kwh`, `energy_p2_kwh`, `energy_p3_kwh`. With only `annual_kwh`, time-of-use tariffs are excluded (`requires_period_consumption`) because no period split is assumed. Optional `surplus_kwh` (default 0), `include_taxes` (default false), `territory` (`peninsula_balears` default, `canarias`, `ceuta_melilla`), filters `retailer_id`, `brand`, `pricing_type` and `permanence`, and paging with `limit` and `offset`. Returns ranked results with a cost breakdown, the tax rates used, and counts of comparable and excluded tariffs by reason. When taxes are included, tariffs with mandatory fees are excluded (`unknown_mandatory_fees_tax_regime`), because the data does not say whether a fee is subject to the electricity tax. Indexed, flat-fee, unusual, discontinued and incompletely published tariffs are excluded, never estimated.",
     "  - `dataset_info`: retailer counts by status and by `sells_to_households`, the tariff count and tariff counts by `pricing_type` (null kept as its own bucket), the data commit and its date, the CC BY 4.0 licence and the disclaimer.",
     "- Every retailer in a response includes `source_url` (its file in ModoValle/data on GitHub, at the bundled commit), `evidence_urls` and `checked_at`. Unknown values are null.",

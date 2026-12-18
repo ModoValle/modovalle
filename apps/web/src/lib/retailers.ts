@@ -37,6 +37,12 @@ export function normaliseRetailer(raw: RawRetailer): Retailer | null {
   const id = asString(raw.id);
   const name = asString(raw.name) ?? id;
   if (name === null) return null;
+  if ("electricity" in raw) {
+    if (raw.electricity === null || typeof raw.electricity !== "object") return null;
+    const rawStatus = (raw.electricity as Record<string, unknown>).status;
+    const status = rawStatus === "active" || rawStatus === "deregistered" ? rawStatus : null;
+    return { id: id ?? name, name, status };
+  }
   const status = raw.status === "active" || raw.status === "deregistered" ? raw.status : null;
   return { id: id ?? name, name, status };
 }

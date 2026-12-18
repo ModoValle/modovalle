@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { buildJsonSchemas, Retailer, serializeJsonSchema, Tariff } from "./index.js";
-import { exampleRetailer, exampleTariff } from "./fixtures.test-data.js";
+import { buildJsonSchemas, GasTariff, Retailer, serializeJsonSchema, Tariff } from "./index.js";
+import { exampleGasTariff, exampleRetailer, exampleTariff } from "./fixtures.test-data.js";
 
 const schemasDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "schemas");
 
@@ -17,25 +17,65 @@ describe("Retailer schema", () => {
   it("keeps unknown CNMC scope codes and malformed values raw", () => {
     const parsed = Retailer.parse({
       ...exampleRetailer,
-      scope: ["CAMPRODON LLANARS (GE)", "SB: CE", "V"],
+      electricity: {
+        ...exampleRetailer.electricity!,
+        scope: ["CAMPRODON LLANARS (GE)", "SB: CE", "V"],
+      },
     });
-    expect(parsed.scope).toEqual(["CAMPRODON LLANARS (GE)", "SB: CE", "V"]);
+    expect(parsed.electricity?.scope).toEqual(["CAMPRODON LLANARS (GE)", "SB: CE", "V"]);
   });
 
-  it("requires unclear_reason only when sells_to_households is unclear", () => {
-    expect(Retailer.safeParse({ ...exampleRetailer, sells_to_households: "unclear" }).success).toBe(
+  it("requires at least one of electricity or gas to be non-null", () => {
+    expect(Retailer.safeParse({ ...exampleRetailer, electricity: null, gas: null }).success).toBe(
       false,
     );
     expect(
       Retailer.safeParse({
         ...exampleRetailer,
-        sells_to_households: "unclear",
-        unclear_reason: "website_down",
+        electricity: null,
+        gas: {
+          status: "active",
+          census_entries: [
+            {
+              sifco_code: "1001",
+              status: "active",
+              registered_at: "2027-02-01",
+              deregistered_at: null,
+              scope_text: "Mayorista",
+              customer_service_phone: "900123456",
+            },
+          ],
+          sells_to_households: "no",
+          unclear_reason: null,
+          segments: ["businesses"],
+        },
       }).success,
     ).toBe(true);
-    expect(Retailer.safeParse({ ...exampleRetailer, unclear_reason: "website_down" }).success).toBe(
-      false,
-    );
+  });
+
+  it("requires unclear_reason only when sells_to_households is unclear", () => {
+    expect(
+      Retailer.safeParse({
+        ...exampleRetailer,
+        electricity: { ...exampleRetailer.electricity!, sells_to_households: "unclear" },
+      }).success,
+    ).toBe(false);
+    expect(
+      Retailer.safeParse({
+        ...exampleRetailer,
+        electricity: {
+          ...exampleRetailer.electricity!,
+          sells_to_households: "unclear",
+          unclear_reason: "website_down",
+        },
+      }).success,
+    ).toBe(true);
+    expect(
+      Retailer.safeParse({
+        ...exampleRetailer,
+        electricity: { ...exampleRetailer.electricity!, unclear_reason: "website_down" },
+      }).success,
+    ).toBe(false);
   });
 
   it("rejects bad ids, census codes and duplicate segments", () => {
@@ -43,29 +83,39 @@ describe("Retailer schema", () => {
     expect(
       Retailer.safeParse({
         ...exampleRetailer,
-        census_entries: [{ code: "X-1", status: "active" }],
+        electricity: {
+          ...exampleRetailer.electricity!,
+          census_entries: [{ code: "X-1", status: "active" }],
+        },
       }).success,
     ).toBe(false);
     expect(
-      Retailer.safeParse({ ...exampleRetailer, segments: ["households", "households"] }).success,
+      Retailer.safeParse({
+        ...exampleRetailer,
+        electricity: { ...exampleRetailer.electricity!, segments: ["households", "households"] },
+      }).success,
     ).toBe(false);
   });
 });
 
 describe("deregistered retailers", () => {
-  const nulls = { sells_to_households: null, segments: null, checked_at: null };
   const deregistered = {
     ...exampleRetailer,
-    status: "deregistered",
-    census_entries: [
-      {
-        code: "R2-998",
-        status: "deregistered",
-        registered_at: "2016-11-30",
-        deregistered_at: "2023-07-12",
-      },
-    ],
-    ...nulls,
+    electricity: {
+      ...exampleRetailer.electricity!,
+      status: "deregistered" as const,
+      census_entries: [
+        {
+          code: "R2-998",
+          status: "deregistered" as const,
+          registered_at: "2016-11-30",
+          deregistered_at: "2023-07-12",
+        },
+      ],
+      sells_to_households: null,
+      segments: null,
+    },
+    checked_at: null,
   };
 
   it("accepts a deregistered retailer with sells_to_households, segments and checked_at null", () => {
@@ -75,21 +125,27 @@ describe("deregistered retailers", () => {
 
   it("still accepts a deregistered retailer with those fields filled in", () => {
     expect(
-      Retailer.safeParse({ ...deregistered, ...exampleRetailer, status: "deregistered" }).success,
+      Retailer.safeParse({
+        ...exampleRetailer,
+        electricity: { ...exampleRetailer.electricity!, status: "deregistered" },
+      }).success,
     ).toBe(true);
   });
 
-  it.each(["sells_to_households", "segments", "checked_at"] as const)(
-    "rejects an active retailer with %s null",
-    (field) => {
-      expect(Retailer.safeParse({ ...exampleRetailer, [field]: null }).success).toBe(false);
-    },
-  );
-
-  it("rejects nulls when status is missing", () => {
-    const noStatus: Record<string, unknown> = { ...exampleRetailer, ...nulls };
-    delete noStatus.status;
-    expect(Retailer.safeParse(noStatus).success).toBe(false);
+  it("rejects an active retailer with sells_to_households, segments or checked_at null", () => {
+    expect(
+      Retailer.safeParse({
+        ...exampleRetailer,
+        electricity: { ...exampleRetailer.electricity!, sells_to_households: null },
+      }).success,
+    ).toBe(false);
+    expect(
+      Retailer.safeParse({
+        ...exampleRetailer,
+        electricity: { ...exampleRetailer.electricity!, segments: null },
+      }).success,
+    ).toBe(false);
+    expect(Retailer.safeParse({ ...exampleRetailer, checked_at: null }).success).toBe(false);
   });
 
   it("keeps checked_at as a date-time when it is a string", () => {
@@ -99,18 +155,28 @@ describe("deregistered retailers", () => {
     ).toBe(true);
   });
 
-  it("generated JSON Schema: nulls only allowed when status is deregistered", () => {
+  it("generated JSON Schema: requires at least one of electricity or gas", () => {
     const allOf = buildJsonSchemas()["retailer.schema.json"].allOf as unknown[];
     expect(allOf).toContainEqual({
-      if: { properties: { status: { const: "deregistered" } }, required: ["status"] },
-      else: {
-        properties: {
-          sells_to_households: { type: "string" },
-          segments: { type: "array" },
-          checked_at: { type: "string" },
-        },
-      },
+      anyOf: [
+        { properties: { electricity: { type: "object" } }, required: ["electricity"] },
+        { properties: { gas: { type: "object" } }, required: ["gas"] },
+      ],
     });
+  });
+});
+
+describe("GasTariff schema", () => {
+  it("accepts the fictional example gas tariff", () => {
+    expect(GasTariff.safeParse(exampleGasTariff).success).toBe(true);
+  });
+
+  it("requires unusual_reason when unusual is true", () => {
+    expect(GasTariff.safeParse({ ...exampleGasTariff, unusual: true }).success).toBe(false);
+    expect(
+      GasTariff.safeParse({ ...exampleGasTariff, unusual: true, unusual_reason: "Special promo" })
+        .success,
+    ).toBe(true);
   });
 });
 
@@ -401,8 +467,11 @@ describe("generated JSON schemas", () => {
 
   it("uses the ModoValle/data ids", () => {
     const schemas = buildJsonSchemas();
-    expect(schemas["tariff.schema.json"].$id).toBe(
-      "https://raw.githubusercontent.com/ModoValle/data/main/schemas/tariff.schema.json",
+    expect(schemas["electricity-tariff.schema.json"].$id).toBe(
+      "https://raw.githubusercontent.com/ModoValle/data/main/schemas/electricity-tariff.schema.json",
+    );
+    expect(schemas["gas-tariff.schema.json"].$id).toBe(
+      "https://raw.githubusercontent.com/ModoValle/data/main/schemas/gas-tariff.schema.json",
     );
     expect(schemas["retailer.schema.json"].$id).toBe(
       "https://raw.githubusercontent.com/ModoValle/data/main/schemas/retailer.schema.json",
@@ -506,11 +575,17 @@ describe("multi-brand retailers", () => {
     expect(b.type).toBe("array");
     expect(b.items.required).toEqual(["name", "website"]);
     expect(b.items.additionalProperties).toBe(false);
-    expect(Object.keys(b.items.properties)).toEqual(["name", "website", "prices_url"]);
+    expect(Object.keys(b.items.properties)).toEqual([
+      "name",
+      "website",
+      "electricity_prices_url",
+      "gas_prices_url",
+      "prices_url",
+    ]);
   });
 
   it("generated JSON Schema: optional tariff brand, string or null", () => {
-    const schema = buildJsonSchemas()["tariff.schema.json"] as {
+    const schema = buildJsonSchemas()["electricity-tariff.schema.json"] as {
       properties: Record<string, Record<string, unknown>>;
       required: string[];
     };

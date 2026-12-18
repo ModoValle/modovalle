@@ -6,7 +6,10 @@ import { datasetInfo, getRetailer, getTariff, searchTariffs } from "./tools.js";
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 
 function retailer(id: string) {
-  return { file: `${id}.json`, record: { id, name: id, status: "active" } };
+  return {
+    file: `${id}.json`,
+    record: { id, name: id, electricity: { status: "active" }, gas: null },
+  };
 }
 
 function tariff(
@@ -15,7 +18,7 @@ function tariff(
   fields: Record<string, unknown> = {},
 ): { file: string; record: Record<string, unknown> } {
   return {
-    file: `${retailerId}/${tariffId}.json`,
+    file: `electricity/${retailerId}/${tariffId}.json`,
     record: {
       retailer_id: retailerId,
       tariff_id: tariffId,
@@ -80,7 +83,7 @@ describe("search_tariffs", () => {
       pricing_type: "fixed",
       status: "active",
       unusual: false,
-      source_url: `https://github.com/ModoValle/data/blob/${COMMIT}/tariffs/alpha/basic.json`,
+      source_url: `https://github.com/ModoValle/data/blob/${COMMIT}/tariffs/electricity/alpha/basic.json`,
       checked_at: "2026-12-16T10:00:00+01:00",
     });
     expect(res.results[0]).not.toHaveProperty("evidence");
@@ -135,7 +138,7 @@ describe("get_tariff", () => {
     ]);
     expect(res.checked_at).toBe("2026-12-16T10:00:00+01:00");
     expect(res.source_url).toBe(
-      `https://github.com/ModoValle/data/blob/${COMMIT}/tariffs/alpha/tou.json`,
+      `https://github.com/ModoValle/data/blob/${COMMIT}/tariffs/electricity/alpha/tou.json`,
     );
   });
 
@@ -201,14 +204,20 @@ describe("search_tariffs polish", () => {
         record: {
           id: "alpha",
           name: "alpha",
-          status: "active",
+          electricity: { status: "active", scope: ["GC"] },
+          gas: null,
           service_area: ["Canarias"],
-          scope: ["GC"],
         },
       },
       {
         file: "beta.json",
-        record: { id: "beta", name: "beta", status: "active", service_area: null, scope: ["P"] },
+        record: {
+          id: "beta",
+          name: "beta",
+          electricity: { status: "active", scope: ["P"] },
+          gas: null,
+          service_area: null,
+        },
       },
     ],
     tariffs: [
@@ -325,5 +334,29 @@ describe("search_tariffs polish", () => {
       "free",
     ]);
     expect(searchTariffs({ surplus_type: "fixed", permanence: false }, ds).total_matches).toBe(0);
+  });
+});
+
+describe("search_tariffs service area on migrated retailers", () => {
+  const ds = buildDataset({
+    source: { repo: "ModoValle/data", ref: "main", commit: COMMIT, commit_date: null },
+    retailers: [
+      {
+        file: "iberdrola.json",
+        record: {
+          id: "iberdrola",
+          name: "IBERDROLA CLIENTES, S.A.U.",
+          service_area: null,
+          electricity: { status: "active", scope: ["N"] },
+          gas: null,
+        },
+      },
+    ],
+    tariffs: [tariff("iberdrola", "plan-estable")],
+  });
+
+  it("keeps service_area.scope from the electricity block", () => {
+    const [first] = searchTariffs({ retailer_id: "iberdrola" }, ds).results;
+    expect(first?.service_area).toEqual({ service_area: null, scope: ["N"] });
   });
 });
