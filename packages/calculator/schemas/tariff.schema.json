@@ -17,6 +17,18 @@
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
       "description": "Stable slug, unique within the retailer."
     },
+    "brand": {
+      "description": "Commercial brand name the tariff is sold under, exactly as listed in the retailer's `brands[].name`. null or omitted when the tariff is sold under the retailer's own name.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "name": {
       "description": "Tariff name as published; null when the retailer publishes no tariff name.",
       "type": [

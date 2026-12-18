@@ -58,6 +58,28 @@ export const DEREGISTERED_ONLY_NULLABLE_FIELDS = [
   "checked_at",
 ] as const;
 
+/**
+ * A commercial brand used by a retailer that sells under more than one name.
+ * Retailers without separate brands omit `brands`.
+ */
+export const RetailerBrand = z.strictObject({
+  name: z
+    .string()
+    .min(1)
+    .describe("Published commercial brand name, e.g. a second brand of the same retailer."),
+  website: z.url().nullable().describe("Brand website; null when not published or unknown."),
+  prices_url: z
+    .url()
+    .nullable()
+    .optional()
+    .describe("Page where the brand publishes its prices; null when not published or unknown."),
+});
+
+/** Key used to detect duplicate brand names: trimmed and case-insensitive. */
+export function brandNameKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+
 /** Retailer schema, based on the pass 1 draft. */
 export const Retailer = z
   .looseObject({
@@ -112,6 +134,12 @@ export const Retailer = z
         "Real service area from the website: null if it sells across all of Spain or unknown; otherwise municipalities/provinces exactly as the website states. When null, consumers fall back to scope.",
       ),
     accepting_new_customers: AcceptingNewCustomers,
+    brands: z
+      .array(RetailerBrand)
+      .optional()
+      .describe(
+        "Commercial brands of the retailer, when it sells under more than one name. Optional: omitted for retailers without separate brands. Brand names are unique within the retailer (compared trimmed and case-insensitively). Tariffs sold under a brand refer to it in their `brand` field.",
+      ),
     sells_gas: z
       .boolean()
       .nullable()
@@ -133,6 +161,20 @@ export const Retailer = z
         code: "custom",
         path: ["unclear_reason"],
         message: "unclear_reason must be null unless sells_to_households is unclear",
+      });
+    }
+    if (r.brands !== undefined) {
+      const seen = new Set<string>();
+      r.brands.forEach((brand, i) => {
+        const key = brandNameKey(brand.name);
+        if (seen.has(key)) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["brands", i, "name"],
+            message: "duplicate brand name within the retailer",
+          });
+        }
+        seen.add(key);
       });
     }
     if (r.segments !== null && new Set(r.segments).size !== r.segments.length) {

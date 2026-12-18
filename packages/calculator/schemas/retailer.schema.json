@@ -334,6 +334,49 @@
         "null"
       ]
     },
+    "brands": {
+      "description": "Commercial brands of the retailer, when it sells under more than one name. Optional: omitted for retailers without separate brands. Brand names are unique within the retailer (compared trimmed and case-insensitively). Tariffs sold under a brand refer to it in their `brand` field.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Published commercial brand name, e.g. a second brand of the same retailer."
+          },
+          "website": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Brand website; null when not published or unknown."
+          },
+          "prices_url": {
+            "description": "Page where the brand publishes its prices; null when not published or unknown.",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "website"
+        ],
+        "additionalProperties": false
+      }
+    },
     "sells_gas": {
       "description": "Whether the retailer also sells gas: true, false, or null when unknown. Optional: omitted when not collected.",
       "type": [

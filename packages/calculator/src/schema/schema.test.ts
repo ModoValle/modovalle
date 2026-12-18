@@ -435,3 +435,90 @@ describe("sells_gas", () => {
     expect(schema.required).not.toContain("sells_gas");
   });
 });
+
+describe("multi-brand retailers", () => {
+  const brands = [
+    { name: "Example", website: "https://example.com/", prices_url: "https://example.com/tarifas" },
+    { name: "Chippio", website: null },
+  ];
+
+  it("accepts a retailer with brands and a retailer without brands", () => {
+    expect(Retailer.safeParse({ ...exampleRetailer, brands }).success).toBe(true);
+    expect(Retailer.safeParse({ ...exampleRetailer, brands: [] }).success).toBe(true);
+    expect(Retailer.safeParse(exampleRetailer).success).toBe(true);
+  });
+
+  it("rejects duplicate brand names, exactly or differing only in case or surrounding spaces", () => {
+    for (const dup of ["Chippio", "chippio", " Chippio "]) {
+      const result = Retailer.safeParse({
+        ...exampleRetailer,
+        brands: [...brands, { name: dup, website: null }],
+      });
+      expect(result.success).toBe(false);
+    }
+  });
+
+  it("rejects unknown brand fields, an empty name and a non-URL website", () => {
+    expect(
+      Retailer.safeParse({
+        ...exampleRetailer,
+        brands: [{ name: "Chippio", website: null, id: "chippio" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      Retailer.safeParse({ ...exampleRetailer, brands: [{ name: "", website: null }] }).success,
+    ).toBe(false);
+    expect(
+      Retailer.safeParse({ ...exampleRetailer, brands: [{ name: "Chippio", website: "chippio" }] })
+        .success,
+    ).toBe(false);
+    expect(Retailer.safeParse({ ...exampleRetailer, brands: [{ name: "Chippio" }] }).success).toBe(
+      false,
+    );
+  });
+
+  it("accepts a tariff with a brand name, with brand null and without brand", () => {
+    expect(Tariff.safeParse({ ...exampleTariff, brand: "Chippio" }).success).toBe(true);
+    expect(Tariff.safeParse({ ...exampleTariff, brand: null }).success).toBe(true);
+    expect(Tariff.safeParse(exampleTariff).success).toBe(true);
+  });
+
+  it("rejects an empty tariff brand, a non-string brand and brand_id", () => {
+    expect(Tariff.safeParse({ ...exampleTariff, brand: "" }).success).toBe(false);
+    expect(Tariff.safeParse({ ...exampleTariff, brand: 3 }).success).toBe(false);
+    expect(Tariff.safeParse({ ...exampleTariff, brand_id: "chippio" }).success).toBe(false);
+  });
+
+  it("generated JSON Schema: optional brands array of { name, website, prices_url }", () => {
+    const schema = buildJsonSchemas()["retailer.schema.json"] as {
+      properties: Record<string, Record<string, unknown>>;
+      required: string[];
+    };
+    const b = schema.properties.brands as {
+      type: string;
+      items: {
+        required: string[];
+        additionalProperties: boolean;
+        properties: Record<string, unknown>;
+      };
+    };
+    expect(schema.required).not.toContain("brands");
+    expect(b.type).toBe("array");
+    expect(b.items.required).toEqual(["name", "website"]);
+    expect(b.items.additionalProperties).toBe(false);
+    expect(Object.keys(b.items.properties)).toEqual(["name", "website", "prices_url"]);
+  });
+
+  it("generated JSON Schema: optional tariff brand, string or null", () => {
+    const schema = buildJsonSchemas()["tariff.schema.json"] as {
+      properties: Record<string, Record<string, unknown>>;
+      required: string[];
+    };
+    expect(schema.required).not.toContain("brand");
+    expect(schema.properties.brand?.anyOf).toEqual([
+      { type: "string", minLength: 1 },
+      { type: "null" },
+    ]);
+    expect(schema.properties).not.toHaveProperty("brand_id");
+  });
+});

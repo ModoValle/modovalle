@@ -301,6 +301,14 @@ export const Tariff = z
     $schema: z.string().optional(),
     retailer_id: Slug,
     tariff_id: Slug.describe("Stable slug, unique within the retailer."),
+    brand: z
+      .string()
+      .min(1)
+      .nullable()
+      .optional()
+      .describe(
+        "Commercial brand name the tariff is sold under, exactly as listed in the retailer's `brands[].name`. null or omitted when the tariff is sold under the retailer's own name.",
+      ),
     name: z
       .string()
       .nullable()

@@ -44,7 +44,7 @@ export function createServer(): McpServer {
     {
       title: "Search retailers",
       description:
-        "Search Spanish electricity retailers by name or tax id (NIF/CIF), case- and accent-insensitive. Optional filters: sells_to_households (yes, no_public_prices, no, unclear) and status (active, deregistered). Returns a page of matches with id, name, tax_id, status, sells_to_households, website, the GitHub source_url of the retailer file, its evidence_urls and checked_at. Use the id with get_retailer for the full record.",
+        "Search Spanish electricity retailers by name, tax id (NIF/CIF) or commercial brand name, case- and accent-insensitive. Optional filters: sells_to_households (yes, no_public_prices, no, unclear) and status (active, deregistered). Returns a page of matches with id, name, tax_id, status, sells_to_households, website, brands (the retailer's commercial brands, or null), the GitHub source_url of the retailer file, its evidence_urls and checked_at. Use the id with get_retailer for the full record.",
       inputSchema: searchInput,
       annotations: READ_ONLY,
     },
@@ -56,7 +56,7 @@ export function createServer(): McpServer {
     {
       title: "Get retailer",
       description:
-        "Return the full published record of one retailer by its id (slug), exactly as stored in ModoValle/data, together with the GitHub source_url of the file, its evidence_urls and checked_at. Unknown values are null. Returns the retailer's tariffs (tariff_id, name, pricing_type), or an empty list when it has none. Tariff prices are as published and exclude discounts; a null value or a field listed in not_published means the value is not published, and the price must always be confirmed with the retailer. Returns found=false when no retailer matches.",
+        "Return the full published record of one retailer by its id (slug), exactly as stored in ModoValle/data, together with the GitHub source_url of the file, its evidence_urls and checked_at. Unknown values are null. Returns the retailer's tariffs (tariff_id, name, brand, pricing_type), or an empty list when it has none. Tariff prices are as published and exclude discounts; a null value or a field listed in not_published means the value is not published, and the price must always be confirmed with the retailer. Returns found=false when no retailer matches.",
       inputSchema: getRetailerInput,
       annotations: READ_ONLY,
     },
@@ -71,7 +71,7 @@ export function createServer(): McpServer {
     {
       title: "Search tariffs",
       description:
-        "List household electricity tariffs published by Spanish retailers, optionally filtered by retailer_id, pricing_type (fixed, time_of_use, indexed, flat_fee), status (active, discontinued, unknown) and unusual (true/false). Results are paged with limit (default 20, max 100) and offset, like search_retailers. Each compact result has retailer_id, tariff_id, name, pricing_type, status, unusual, energy_periods, energy_price_eur_kwh (p1, p2, p3 as published), energy_price_unit, power_price, prices_include_taxes, the retailer url, the GitHub source_url of the tariff file and checked_at. Use get_tariff for the full record. Prices are as published and exclude discounts and promotions. A null value, or a field listed in not_published, means the retailer does not publish that value; never treat it as 0. Always confirm the current price with the retailer before signing a contract.",
+        "List household electricity tariffs published by Spanish retailers, optionally filtered by retailer_id, pricing_type (fixed, time_of_use, indexed, flat_fee), status (active, discontinued, unknown), unusual (true/false) and brand (commercial brand name, case- and accent-insensitive). Results are paged with limit (default 20, max 100) and offset, like search_retailers. Each compact result has retailer_id, tariff_id, name, brand (commercial brand the tariff is sold under, or null), pricing_type, status, unusual, energy_periods, energy_price_eur_kwh (p1, p2, p3 as published), energy_price_unit, power_price, prices_include_taxes, the retailer url, the GitHub source_url of the tariff file and checked_at. Use get_tariff for the full record. Prices are as published and exclude discounts and promotions. A null value, or a field listed in not_published, means the retailer does not publish that value; never treat it as 0. Always confirm the current price with the retailer before signing a contract.",
       inputSchema: searchTariffsInput,
       annotations: READ_ONLY,
     },
@@ -83,7 +83,7 @@ export function createServer(): McpServer {
     {
       title: "Get tariff",
       description:
-        "Return the full published record of one household tariff, exactly as stored in ModoValle/data (tariffs/<retailer_id>/<tariff_id>.json), identified by retailer_id and tariff_id, together with the GitHub source_url of the file, its evidence (source URLs, dates and quotes) and checked_at. Prices are as published and exclude discounts and promotions. A null value, or a field whose JSON pointer is listed in not_published, means the retailer does not publish that value; never treat it as 0. Indexed tariffs are stored but should not be compared as fixed prices. Always confirm the current price with the retailer before signing a contract. Returns found=false when no tariff matches.",
+        "Return the full published record of one household tariff, exactly as stored in ModoValle/data (tariffs/<retailer_id>/<tariff_id>.json), identified by retailer_id and tariff_id, together with the GitHub source_url of the file, its evidence (source URLs, dates and quotes) and checked_at, and brand_details: the matching entry (name, website, prices_url) of the retailer's brands when the tariff has a brand, otherwise null. Prices are as published and exclude discounts and promotions. A null value, or a field whose JSON pointer is listed in not_published, means the retailer does not publish that value; never treat it as 0. Indexed tariffs are stored but should not be compared as fixed prices. Always confirm the current price with the retailer before signing a contract. Returns found=false when no tariff matches.",
       inputSchema: getTariffInput,
       annotations: READ_ONLY,
     },
