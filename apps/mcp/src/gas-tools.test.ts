@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { buildDataset, getDataset, type DataBundle } from "./dataset.js";
-import { annualizeFixedTerm, evaluateGasTariff, selectGasToll } from "./estimate-gas.js";
+import {
+  annualizeFixedTerm,
+  evaluateGasTariff,
+  hasKnownGasTaxTreatment,
+  selectGasToll,
+} from "./estimate-gas.js";
 import {
   datasetInfo,
   estimateAnnualGasCost,
@@ -465,6 +470,173 @@ describe("estimate_annual_gas_cost", () => {
       for (const item of res.results) {
         expect(Number.isFinite(item.breakdown.total_annual_eur)).toBe(true);
         expect(item.breakdown.total_annual_eur).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
+describe("estimate_annual_gas_cost unknown tax treatment", () => {
+  const known = {
+    prices_include_taxes: false,
+    includes_vat: false,
+    includes_hydrocarbon_tax: false,
+    derived: false,
+  };
+  const like = (taxes: unknown) => ({
+    retailer_id: "r",
+    tariff_id: "t",
+    source_url: "https://example.com",
+    brand: null,
+    pricing_type: "fixed",
+    status: "active",
+    unusual: false,
+    record: { ...gasTariff("r", "t").record, taxes },
+  });
+  const input = (include_taxes: boolean) => ({
+    annual_kwh: 4000,
+    toll: "rl1" as const,
+    include_taxes,
+    territory: "peninsula_balears" as const,
+  });
+
+  it("treats known tax treatment (including derived ex-tax) as known", () => {
+    expect(hasKnownGasTaxTreatment({ taxes: known })).toBe(true);
+    expect(
+      hasKnownGasTaxTreatment({
+        taxes: {
+          ...known,
+          prices_include_taxes: "selectable",
+          includes_hydrocarbon_tax: true,
+          derived: true,
+        },
+      }),
+    ).toBe(true);
+    expect(hasKnownGasTaxTreatment({ taxes: { ...known, prices_include_taxes: "both" } })).toBe(
+      true,
+    );
+  });
+
+  it("detects unknown tax treatment", () => {
+    expect(hasKnownGasTaxTreatment({})).toBe(false);
+    expect(hasKnownGasTaxTreatment({ taxes: { ...known, prices_include_taxes: null } })).toBe(
+      false,
+    );
+    expect(
+      hasKnownGasTaxTreatment({
+        taxes: {
+          prices_include_taxes: null,
+          includes_vat: null,
+          includes_hydrocarbon_tax: null,
+          derived: false,
+        },
+      }),
+    ).toBe(false);
+    expect(hasKnownGasTaxTreatment({ taxes: { ...known, includes_vat: null } })).toBe(false);
+    expect(hasKnownGasTaxTreatment({ taxes: { ...known, includes_hydrocarbon_tax: null } })).toBe(
+      false,
+    );
+    expect(
+      hasKnownGasTaxTreatment({
+        taxes: { ...known, includes_hydrocarbon_tax: null, derived: true },
+      }),
+    ).toBe(true);
+  });
+
+  it("excludes unknown tax treatment in both include_taxes modes", () => {
+    for (const includeTaxes of [false, true]) {
+      for (const taxes of [
+        {
+          prices_include_taxes: null,
+          includes_vat: null,
+          includes_hydrocarbon_tax: null,
+          derived: false,
+        },
+        { ...known, includes_hydrocarbon_tax: null },
+      ]) {
+        expect(evaluateGasTariff(like(taxes), input(includeTaxes))).toEqual({
+          ok: false,
+          reason: "unknown_tax_treatment",
+        });
+      }
+      expect(evaluateGasTariff(like(known), input(includeTaxes)).ok).toBe(true);
+    }
+  });
+
+  it("excludes exactly the three real tariffs with unknown tax treatment", () => {
+    const real = getDataset();
+    if (real.gasTariffs.length === 0) return;
+    expect(real.gasTariffs.length).toBe(80);
+    const expected = [
+      "comercializadora-de-electricidad-y-gas-del-mediterraneo/tarifas-gas-hogares",
+      "electra-caldense/tarifes-de-gas-particulars",
+      "energia-nufri/gas-fija",
+    ];
+    const evalAt = (
+      t: (typeof real.gasTariffs)[number],
+      toll: "rl1" | "rl2" | "rl3",
+      kwh: number,
+      includeTaxes: boolean,
+    ) =>
+      evaluateGasTariff(t, {
+        annual_kwh: kwh,
+        toll,
+        include_taxes: includeTaxes,
+        territory: "peninsula_balears",
+      });
+    for (const includeTaxes of [false, true]) {
+      const excluded = real.gasTariffs
+        .filter((t) => {
+          const o = evalAt(t, "rl2", 9000, includeTaxes);
+          return !o.ok && o.reason === "unknown_tax_treatment";
+        })
+        .map((t) => t.retailer_id + "/" + t.tariff_id)
+        .sort();
+      expect(excluded).toEqual(expected);
+
+      // The two unusual tariffs with unknown tax treatment stay excluded as unusual.
+      for (const [id, toll] of [
+        ["as-energy-gas-rl1", "rl1"],
+        ["as-energy-gas-rl2", "rl2"],
+      ] as const) {
+        const t = real.gasTariffs.find((g) => g.tariff_id === id);
+        expect(t).toBeDefined();
+        if (!t) continue;
+        expect(evalAt(t, toll, 9000, includeTaxes)).toEqual({ ok: false, reason: "unusual" });
+      }
+
+      // Derived ex-tax with known treatment (IEH included, derived true) stays comparable.
+      const galapago = real.gasTariffs.find((g) => g.retailer_id === "galapago-energia");
+      expect(galapago).toBeDefined();
+      if (galapago) expect(evalAt(galapago, "rl2", 9000, includeTaxes).ok).toBe(true);
+
+      // energia-nufri/gas-fija has no RL.3 band, so on RL.3 the other two are reported.
+      const rl3 = real.gasTariffs
+        .filter((t) => {
+          const o = evalAt(t, "rl3", 25000, includeTaxes);
+          return !o.ok && o.reason === "unknown_tax_treatment";
+        })
+        .map((t) => t.retailer_id + "/" + t.tariff_id)
+        .sort();
+      expect(rl3).toEqual(expected.filter((e) => e !== "energia-nufri/gas-fija"));
+    }
+    for (const [kwh, comparable, excludedCount, unknownTax] of [
+      [3500, 41, 39, 3],
+      [9000, 41, 39, 3],
+      [25000, 30, 50, 2],
+    ] as const) {
+      for (const includeTaxes of [false, true]) {
+        const res = estimateAnnualGasCost(
+          { annual_kwh: kwh, include_taxes: includeTaxes, limit: 100 },
+          real,
+        );
+        expect(res.error).toBe(false);
+        if (res.error) continue;
+        expect(res.comparable_count).toBe(comparable);
+        expect(res.excluded_count).toBe(excludedCount);
+        expect(res.excluded_by_reason.unknown_tax_treatment).toBe(unknownTax);
+        for (const item of res.results) {
+          expect(expected).not.toContain(item.retailer_id + "/" + item.tariff_id);
+        }
       }
     }
   });

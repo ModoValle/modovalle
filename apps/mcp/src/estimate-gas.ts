@@ -34,6 +34,7 @@ export const GAS_EXCLUSION_REASONS = [
   "missing_toll_band",
   "unknown_fixed_term_unit",
   "missing_ex_tax_prices",
+  "unknown_tax_treatment",
   "not_published_required_field",
   "unknown_mandatory_fees",
   "unknown_mandatory_fees_tax_regime",
@@ -246,6 +247,33 @@ function evaluateGasMandatoryFees(record: Rec, annualKwh: number): MandatoryFees
   };
 }
 
+/**
+ * Whether the stored tolls.<band>.ex_tax block can be trusted as ex-tax.
+ *
+ * The stored ex_tax block is a copy of the published prices when those are
+ * without taxes, or a value derived from the tax table (taxes.derived === true).
+ * When the tax treatment of the published prices is not known, the stored ex_tax
+ * values cannot be assumed to be ex-tax, so the tariff is excluded with
+ * unknown_tax_treatment in both include_taxes modes.
+ *
+ * Unknown tax treatment:
+ *   - taxes is missing, or taxes.prices_include_taxes is null or missing; or
+ *   - taxes.includes_vat is null or missing and taxes.derived !== true; or
+ *   - taxes.includes_hydrocarbon_tax is null or missing and taxes.derived !== true.
+ */
+export function hasKnownGasTaxTreatment(record: Rec): boolean {
+  const taxes = obj(record.taxes);
+  if (taxes === null) return false;
+  const pit = taxes.prices_include_taxes;
+  if (pit === null || pit === undefined) return false;
+  const derived = taxes.derived === true;
+  const vat = taxes.includes_vat;
+  if ((vat === null || vat === undefined) && !derived) return false;
+  const ieh = taxes.includes_hydrocarbon_tax;
+  if ((ieh === null || ieh === undefined) && !derived) return false;
+  return true;
+}
+
 export type GasEvaluation =
   { ok: true; result: GasEstimateResult } | { ok: false; reason: GasExclusionReason };
 
@@ -284,6 +312,8 @@ export function evaluateGasTariff(t: GasTariffLike, input: GasEstimateInput): Ga
   if (ex === null || !finite(ex.fixed_term) || !finite(ex.variable_term_eur_kwh)) {
     return no("missing_ex_tax_prices");
   }
+
+  if (!hasKnownGasTaxTreatment(r)) return no("unknown_tax_treatment");
 
   const fixedAnnual = annualizeFixedTerm(ex.fixed_term, unit);
   if (fixedAnnual === null) return no("unknown_fixed_term_unit");

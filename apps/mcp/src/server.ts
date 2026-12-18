@@ -163,7 +163,7 @@ export function createServer(): McpServer {
     {
       title: "Estimate annual gas cost",
       description:
-        "Estimate and rank the annual cost of Spanish household natural gas tariffs (RL.1/RL.2/RL.3) from published ex-tax prices. Requires annual_kwh (positive number); toll is optional and auto-selected from annual_kwh (rl1 <= 5,000, rl2 <= 15,000, rl3 <= 50,000 kWh/yr). Optional include_taxes (default false; when true adds domestic IEH 0.00234 EUR/kWh volumetric + 21 % VAT on fixed + variable + mandatory fees + IEH), territory ('peninsula_balears'), and filters retailer_id, brand, pricing_type ('regulated_tur', 'fixed'), permanence, limit, offset. Never invents missing values.",
+        "Estimate and rank the annual cost of Spanish household natural gas tariffs (RL.1/RL.2/RL.3) from published ex-tax prices. Requires annual_kwh (positive number); toll is optional and auto-selected from annual_kwh (rl1 <= 5,000, rl2 <= 15,000, rl3 <= 50,000 kWh/yr). Optional include_taxes (default false; when true adds domestic IEH 0.00234 EUR/kWh volumetric + 21 % VAT on fixed + variable + mandatory fees + IEH), territory ('peninsula_balears'), and filters retailer_id, brand, pricing_type ('regulated_tur', 'fixed'), permanence, limit, offset. Tariffs whose published tax treatment is unknown (taxes.prices_include_taxes null, or taxes.includes_vat / taxes.includes_hydrocarbon_tax null without taxes.derived true) are excluded with reason unknown_tax_treatment in both include_taxes modes. Never invents missing values.",
       inputSchema: estimateAnnualGasCostInput,
       annotations: READ_ONLY,
     },

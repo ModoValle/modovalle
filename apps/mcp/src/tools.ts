@@ -1059,6 +1059,7 @@ export type EstimateAnnualGasCostArgs = {
 
 export const GAS_ESTIMATE_ASSUMPTIONS = [
   "Annual cost for one year of 365 days (12 months), using the stored ex-tax prices for the selected RL.1/RL.2/RL.3 toll band.",
+  "Tax treatment: tariffs whose published tax treatment is unknown (taxes.prices_include_taxes null, or taxes.includes_vat or taxes.includes_hydrocarbon_tax null without taxes.derived true) are excluded with reason unknown_tax_treatment, both with and without taxes, because their stored ex_tax prices cannot be assumed to be ex-tax.",
   "Toll band auto-selection when toll is omitted: rl1 for <= 5,000 kWh/yr, rl2 for 5,001-15,000 kWh/yr, rl3 for 15,001-50,000 kWh/yr.",
   "Fixed term annualization: eur_day x 365, eur_month x 12, eur_year x 1. Tariffs with unknown or null fixed_term_unit are excluded.",
   "Mandatory fees (optional=false, stored ex-tax): annualized by unit (eur_month x 12, eur_day x 365, eur_year x 1, eur_kwh x annual_kwh). Tariffs with unknown mandatory fees are excluded.",
