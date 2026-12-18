@@ -20,6 +20,7 @@ import {
   searchTariffs,
   searchTariffsInput,
 } from "./tools.js";
+import { estimateAnnualDualCost, estimateAnnualDualCostInput } from "./estimate-dual.js";
 
 export const SERVER_NAME = "modovalle";
 export const SERVER_VERSION = "0.1.0";
@@ -43,7 +44,7 @@ export function createServer(): McpServer {
     { name: SERVER_NAME, version: SERVER_VERSION },
     {
       instructions:
-        "Read-only data on Spanish household electricity and natural gas retailers and tariffs from the open Modo Valle dataset (ModoValle/data, CC BY 4.0). Common tools: search_retailers (with optional energy filter: electricity, gas or both), get_retailer (full record plus electricity_tariffs and gas_tariffs), and dataset_info (counts, data commit and licence). Electricity tools: search_electricity_tariffs, get_electricity_tariff, estimate_annual_electricity_cost. Gas tools: search_gas_tariffs, get_gas_tariff, estimate_annual_gas_cost. Cite the source_url and checked_at of each record. Data is provided for information only.",
+        "Read-only data on Spanish household electricity and natural gas retailers and tariffs from the open Modo Valle dataset (ModoValle/data, CC BY 4.0). Common tools: search_retailers (with optional energy filter: electricity, gas or both), get_retailer (full record plus electricity_tariffs and gas_tariffs), and dataset_info (counts, data commit and licence). Electricity tools: search_electricity_tariffs, get_electricity_tariff, estimate_annual_electricity_cost. Gas tools: search_gas_tariffs, get_gas_tariff, estimate_annual_gas_cost. Dual tool: estimate_annual_dual_cost (compares best separate electricity+gas pair against same-retailer pairs, unlocking dual-bundle variants only within the same retailer). Cite the source_url and checked_at of each record. Data is provided for information only.",
     },
   );
 
@@ -169,6 +170,22 @@ export function createServer(): McpServer {
     },
     (args) => {
       const result = estimateAnnualGasCost(args);
+      return json(result, result.error);
+    },
+  );
+
+  // Dual-fuel tool (1)
+  server.registerTool(
+    "estimate_annual_dual_cost",
+    {
+      title: "Estimate annual dual (electricity + gas) cost",
+      description:
+        "Estimate and compare the combined annual cost of Spanish household electricity (2.0TD) and natural gas (RL.1/RL.2/RL.3) supplies. Reuses the electricity and gas estimators directly. Returns best_separate (cheapest standalone electricity tariff + cheapest standalone gas tariff, excluding bundle.kind === 'electricity_gas') and same_retailer_rankings (best electricity + gas pair per retailer, unlocking bundle.kind === 'electricity_gas' tariffs for that retailer, with delta_vs_best_separate_eur and uses_dual_bundle). Requires power_p1_kw, annual_electricity_kwh (with optional p1_kwh/p2_kwh/p3_kwh split) and annual_gas_kwh (with optional gas_toll). Optional territory ('peninsula_balears'), include_taxes (default false), filters retailer_id, brand, permanence, and limit (default 10, max 50). Never invents missing values.",
+      inputSchema: estimateAnnualDualCostInput,
+      annotations: READ_ONLY,
+    },
+    (args) => {
+      const result = estimateAnnualDualCost(args);
       return json(result, result.error);
     },
   );

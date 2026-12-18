@@ -87,7 +87,7 @@ function textOf(result: Awaited<ReturnType<Client["callTool"]>>): Record<string,
 }
 
 describe("MCP over Streamable HTTP (end to end)", () => {
-  it("lists and calls all nine tools", async () => {
+  it("lists and calls all ten tools", async () => {
     const client = new Client({ name: "e2e", version: "0.0.0" });
     const transport = new StreamableHTTPClientTransport(new URL(baseUrl + "/mcp"), {
       fetch: recordingFetch,
@@ -98,6 +98,7 @@ describe("MCP over Streamable HTTP (end to end)", () => {
     const names = tools.tools.map((t) => t.name).sort();
     expect(names).toEqual([
       "dataset_info",
+      "estimate_annual_dual_cost",
       "estimate_annual_electricity_cost",
       "estimate_annual_gas_cost",
       "get_electricity_tariff",

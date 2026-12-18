@@ -11,6 +11,7 @@ import {
   getGasTaxRates,
 } from "../../../packages/calculator/src/schema/tax-rates.js";
 import { DAYS_PER_YEAR, permanenceOf } from "./normalize.js";
+import { DUAL_BUNDLE_WARNING, bundleOf, isDualBundle } from "./bundle.js";
 
 type Rec = Record<string, unknown>;
 
@@ -87,6 +88,8 @@ export interface GasEstimateResult {
   url: string | null;
   source_url: string;
   checked_at: string | null;
+  /** Stored bundle object (bundle.kind), or null. */
+  bundle: Rec | null;
 }
 
 export interface NormalizedGasTollBand {
@@ -342,6 +345,8 @@ export function evaluateGasTariff(t: GasTariffLike, input: GasEstimateInput): Ga
   const lock = permanenceOf(r);
   const warnings: string[] = [];
   if (lock.permanence === null) warnings.push("Permanence not published.");
+  const bundle = bundleOf(r);
+  if (isDualBundle(bundle)) warnings.push(DUAL_BUNDLE_WARNING);
   if (fees.fees_not_published) {
     warnings.push("Extra fees not published on source page; assumed 0 EUR/yr.");
   }
@@ -373,6 +378,7 @@ export function evaluateGasTariff(t: GasTariffLike, input: GasEstimateInput): Ga
       url: typeof r.url === "string" ? r.url : null,
       source_url: t.source_url,
       checked_at: typeof r.checked_at === "string" ? r.checked_at : null,
+      bundle,
     },
   };
 }

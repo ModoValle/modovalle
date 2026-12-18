@@ -15,6 +15,7 @@ import {
   electricityScopeOf,
   powerPricesEurKwDayExTax,
 } from "./normalize.js";
+import { DUAL_BUNDLE_WARNING, bundleOf, isDualBundle } from "./bundle.js";
 import { normaliseText } from "./dataset.js";
 
 type Rec = Record<string, unknown>;
@@ -138,6 +139,8 @@ export interface EstimateResult {
   url: string | null;
   source_url: string;
   checked_at: string | null;
+  /** Stored bundle object (bundle.kind), or null. */
+  bundle: Rec | null;
 }
 
 function obj(v: unknown): Rec | null {
@@ -354,6 +357,8 @@ export function evaluateTariff(
     );
   }
   if (lock.permanence === null) warnings.push("Permanence not published.");
+  const bundle = bundleOf(r);
+  if (isDualBundle(bundle)) warnings.push(DUAL_BUNDLE_WARNING);
 
   return {
     ok: true,
@@ -380,6 +385,7 @@ export function evaluateTariff(
       url: typeof r.url === "string" ? r.url : null,
       source_url: t.source_url,
       checked_at: typeof r.checked_at === "string" ? r.checked_at : null,
+      bundle,
     },
   };
 }
