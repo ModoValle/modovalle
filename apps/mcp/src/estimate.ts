@@ -32,6 +32,7 @@ export const EXCLUSION_REASONS = [
   "missing_ex_tax_prices",
   "not_published_required_field",
   "unknown_mandatory_fees",
+  "unknown_mandatory_fees_tax_regime",
   "outside_territory",
 ] as const;
 export type ExclusionReason = (typeof EXCLUSION_REASONS)[number];
@@ -327,12 +328,21 @@ export function evaluateTariff(
   const powerEur = (input.power_p1_kw * power.p1 + input.power_p2_kw * power.p2) * DAYS_PER_YEAR;
   const feesEur = fees.eur_month_ex_tax * 12;
   const surplus = surplusCredit(r, input.surplus_kwh, energyEur);
-  const subtotal = energyEur - surplus.credit + powerEur + feesEur;
+  // Electricity base: always subject to IEE and the indirect tax.
+  const electricityBase = energyEur - surplus.credit + powerEur;
+  const subtotal = electricityBase + feesEur;
 
   const applyTaxes = input.include_taxes && taxes.indirect_tax_rate !== null;
-  const iee = applyTaxes ? subtotal * taxes.electricity_tax_rate : null;
+  // fees[] has no structured field saying whether a mandatory fee is subject to
+  // IEE or only to the indirect tax, so a tariff with mandatory fees cannot be
+  // taxed deterministically. It is excluded only when taxes are applied.
+  if (applyTaxes && feesEur > 0) return no("unknown_mandatory_fees_tax_regime");
+  // When taxes are applied, feesEur is 0 here, so IEE applies to the electricity base only.
+  const iee = applyTaxes ? electricityBase * taxes.electricity_tax_rate : null;
   const indirect =
-    applyTaxes && iee !== null ? (subtotal + iee) * (taxes.indirect_tax_rate as number) : null;
+    applyTaxes && iee !== null
+      ? (electricityBase + iee) * (taxes.indirect_tax_rate as number)
+      : null;
   const total = iee !== null && indirect !== null ? subtotal + iee + indirect : subtotal;
 
   const lock = permanenceOf(r);

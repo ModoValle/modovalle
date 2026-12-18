@@ -569,7 +569,8 @@ export const ESTIMATE_ASSUMPTIONS = [
   "Power: (power_p1_kw x P1 price + power_p2_kw x P2 price) in EUR/kW/day ex-tax x 365. EUR/kW/year prices are divided by 365 and EUR/kW/month prices multiplied by 12/365.",
   "Mandatory fees: monthly ex-tax fees x 12. Tariffs whose mandatory fees are not published or have an unknown amount or tax basis are excluded.",
   "Surplus: credited only for a fixed surplus price stored ex-tax, and never more than the energy term.",
-  "Taxes, when include_taxes is true: IEE on the ex-tax subtotal, then VAT/IGIC/IPSI on subtotal + IEE.",
+  "Taxes, when include_taxes is true: IEE on the electricity base (energy - surplus credit + power), then VAT/IGIC/IPSI on that base + IEE.",
+  "Mandatory fees can be subject to IEE plus VAT/IGIC/IPSI or to VAT/IGIC/IPSI only, and fees[] has no structured field that says which. When taxes are applied, tariffs with mandatory fees above 0 are excluded with reason unknown_mandatory_fees_tax_regime. When taxes are not applied, they stay comparable because all amounts are ex-tax.",
   "Excludes promotions, introductory offers (intro_offer) and conditional discounts (extras).",
   "Excludes regulated meter rental and social bonus financing.",
   "Excluded from the ranking: indexed and flat-fee tariffs, unusual tariffs, discontinued tariffs, tariffs without stored ex-tax prices or with missing required prices, tariffs with unknown mandatory fees, time-of-use tariffs when no period split is given, and tariffs whose retailer clearly does not serve the territory.",
@@ -680,6 +681,8 @@ export function estimateAnnualCost(args: EstimateAnnualCostArgs, ds: Dataset = g
       note: taxes.note,
       excluded_regulated_charges:
         "Regulated meter rental and social bonus financing are not included.",
+      mandatory_fees_tax_regime:
+        "Whether a mandatory fee is subject to IEE is not stored in a structured field. When taxes are applied, tariffs with mandatory fees above 0 are excluded (unknown_mandatory_fees_tax_regime); when taxes are not applied, they are included ex-tax.",
     },
     filters: {
       retailer_id: args.retailer_id ?? null,

@@ -526,3 +526,62 @@ describe("estimate_annual_cost tool", () => {
     expect([...res.results].sort(compareResults)).toEqual(res.results);
   });
 });
+
+describe("mandatory fees tax regime", () => {
+  const withFee = {
+    fees: [
+      {
+        name: "service fee",
+        kind: "service_fee",
+        amount: 5.78,
+        unit: "eur_month",
+        includes_taxes: false,
+        optional: false,
+        condition: null,
+      },
+    ],
+  };
+
+  it("keeps tariffs with mandatory fees comparable when include_taxes is false", () => {
+    const b = ok(run(withFee)).breakdown;
+    expect(b.mandatory_fees_eur).toBe(69.36);
+    expect(b.subtotal_ex_tax_eur).toBe(846.21);
+  });
+
+  it("excludes tariffs with mandatory fees when taxes are applied", () => {
+    expect(reason(run(withFee, { include_taxes: true }))).toBe("unknown_mandatory_fees_tax_regime");
+    expect(
+      reason(run(withFee, { include_taxes: true, territory: "canarias" }, { scope: ["GC"] })),
+    ).toBe("unknown_mandatory_fees_tax_regime");
+    expect(
+      reason(run(withFee, { include_taxes: true, territory: "ceuta_melilla" }, { scope: ["N"] })),
+    ).toBe("unknown_mandatory_fees_tax_regime");
+  });
+
+  it("keeps them comparable in canarias above 10 kW, where taxes are not applied", () => {
+    const b = ok(
+      run(
+        withFee,
+        { include_taxes: true, territory: "canarias", power_p1_kw: 11, power_p2_kw: 11 },
+        { scope: ["TG"] },
+      ),
+    ).breakdown;
+    expect(b.mandatory_fees_eur).toBe(69.36);
+    expect(b.iee_eur).toBeNull();
+    expect(b.total_annual_eur).toBe(b.subtotal_ex_tax_eur);
+  });
+
+  it("keeps tariffs without mandatory fees comparable with taxes, IEE on the electricity base", () => {
+    const b = ok(run({}, { include_taxes: true })).breakdown;
+    expect(b.mandatory_fees_eur).toBe(0);
+    const base = 525 + 251.85;
+    expect(b.iee_eur).toBe(Math.round(base * 0.0511269632 * 100) / 100);
+  });
+
+  it("ignores fees marked optional when deciding the tax regime", () => {
+    const optionalOnly = {
+      fees: [{ ...withFee.fees[0], optional: true }],
+    };
+    expect(reason(run(optionalOnly, { include_taxes: true }))).toBe("comparable");
+  });
+});
