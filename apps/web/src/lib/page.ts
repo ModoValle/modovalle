@@ -46,6 +46,30 @@ export function dataSentence(result: LoadResult, locale: Locale): string {
   return `${escapeHtml(before ?? "")}<span class="num">${formatted}</span>${escapeHtml(after)}`;
 }
 
+/** Tariff counts sentence, or null when the counts are not known. */
+export function tariffsSentence(result: LoadResult, locale: Locale): string | null {
+  const e = result.electricityTariffs;
+  const g = result.gasTariffs;
+  if (result.status !== "ok" || typeof e !== "number" || typeof g !== "number") return null;
+  if (e <= 0 && g <= 0) return null;
+  const fmt = (n: number) => n.toLocaleString(locale === "es" ? "es-ES" : "en-GB");
+  return STRINGS[locale].tariffsLine
+    .split(/(\{e\}|\{g\})/)
+    .map((part) =>
+      part === "{e}"
+        ? '<span class="num">' + fmt(e) + "</span>"
+        : part === "{g}"
+          ? '<span class="num">' + fmt(g) + "</span>"
+          : escapeHtml(part),
+    )
+    .join("");
+}
+
+function tariffsItem(result: LoadResult, locale: Locale): string {
+  const sentence = tariffsSentence(result, locale);
+  return sentence === null ? "" : "        <li><p>" + sentence + "</p></li>\n";
+}
+
 function renderLangSwitcher(locale: Locale): string {
   const t = STRINGS[locale];
   const items = LOCALES.map((other) => {
@@ -95,7 +119,7 @@ export function renderPage(locale: Locale, result: LoadResult): string {
       <h1 class="visually-hidden">modovalle</h1>
       <ul class="points">
         <li><p>${dataSentence(result, locale)}</p></li>
-        <li><p>${t.freeLine}</p></li>
+${tariffsItem(result, locale)}        <li><p>${t.freeLine}</p></li>
         <li>
           <p>${t.contributeBefore}<a href="${DATA_REPO_URL}">${t.contributeData}</a>${t.contributeMiddle}<a href="${DATA_REPO_URL}/issues">${t.contributeIssues}</a>${t.contributeOr}<a href="${DATA_REPO_URL}/pulls">${t.contributePulls}</a>${t.contributeAfter}</p>
         </li>

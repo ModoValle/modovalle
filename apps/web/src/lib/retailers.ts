@@ -15,6 +15,10 @@ export interface LoadResult {
   retailers: Retailer[];
   /** Human-readable explanation for the build log. */
   message: string;
+  /** Number of bundled electricity tariff files, or null when unknown. */
+  electricityTariffs?: number | null;
+  /** Number of bundled gas tariff files, or null when unknown. */
+  gasTariffs?: number | null;
 }
 
 /** A retailer record as published, kept loose on purpose. */
@@ -37,10 +41,20 @@ export function normaliseRetailer(raw: RawRetailer): Retailer | null {
   const id = asString(raw.id);
   const name = asString(raw.name) ?? id;
   if (name === null) return null;
-  if ("electricity" in raw) {
-    if (raw.electricity === null || typeof raw.electricity !== "object") return null;
-    const rawStatus = (raw.electricity as Record<string, unknown>).status;
-    const status = rawStatus === "active" || rawStatus === "deregistered" ? rawStatus : null;
+  if ("electricity" in raw || "gas" in raw) {
+    // A retailer counts when it has an electricity or a gas census block. It is
+    // active when either block is active, and deregistered when every block
+    // present is deregistered.
+    const blocks = [raw.electricity, raw.gas].filter(
+      (b): b is Record<string, unknown> => typeof b === "object" && b !== null,
+    );
+    if (blocks.length === 0) return null;
+    const statuses = blocks.map((b) => b.status);
+    const status = statuses.includes("active")
+      ? "active"
+      : statuses.every((s) => s === "deregistered")
+        ? "deregistered"
+        : null;
     return { id: id ?? name, name, status };
   }
   const status = raw.status === "active" || raw.status === "deregistered" ? raw.status : null;

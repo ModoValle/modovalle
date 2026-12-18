@@ -6,7 +6,7 @@ describe("normaliseRetailer", () => {
     expect(normaliseRetailer({ scope: ["N"] })).toBeNull();
   });
 
-  it("reads the census status from the electricity block and ignores gas-only retailers", () => {
+  it("reads the census status from the electricity and gas blocks, including gas-only retailers", () => {
     expect(
       normaliseRetailer({ id: "a", name: "A", electricity: { status: "active" }, gas: null })
         ?.status,
@@ -21,18 +21,27 @@ describe("normaliseRetailer", () => {
         name: "Gas Only",
         electricity: null,
         gas: { status: "active" },
-      }),
-    ).toBeNull();
+      })?.status,
+    ).toBe("active");
+    expect(
+      normaliseRetailer({
+        id: "d",
+        name: "Dual",
+        electricity: { status: "deregistered" },
+        gas: { status: "active" },
+      })?.status,
+    ).toBe("active");
+    expect(normaliseRetailer({ id: "n", name: "None", electricity: null, gas: null })).toBeNull();
     expect(normaliseRetailer({ id: "x", name: "X" })).toEqual({ id: "x", name: "X", status: null });
     expect(normaliseRetailer({ id: "y", name: "Y", status: "other" })?.status).toBeNull();
   });
 
-  it("counts only active electricity retailers when status is present", () => {
+  it("counts active electricity and gas retailers when status is present", () => {
     const retailers = [
       normaliseRetailer({ id: "a", name: "A", electricity: { status: "active" }, gas: null }),
       normaliseRetailer({ id: "b", name: "B", electricity: { status: "deregistered" }, gas: null }),
       normaliseRetailer({ id: "g", name: "G", electricity: null, gas: { status: "active" } }),
     ].filter((r) => r !== null);
-    expect(countReviewed(retailers)).toEqual({ count: 1, activeOnly: true });
+    expect(countReviewed(retailers)).toEqual({ count: 2, activeOnly: true });
   });
 });
