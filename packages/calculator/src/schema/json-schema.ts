@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { GasTariff } from "./gas-tariff.js";
 import { Retailer } from "./retailer.js";
 import { Tariff } from "./tariff.js";
 
@@ -13,40 +14,92 @@ function toJson(schema: z.ZodType, id: string, title: string): JsonSchema {
   return { $schema, $id: `${SCHEMA_BASE_URL}/${id}`, title, ...rest };
 }
 
+function energyBlockRules(key: "electricity" | "gas"): JsonSchema[] {
+  return [
+    // unclear_reason is set only when sells_to_households is "unclear".
+    {
+      if: { properties: { [key]: { type: "object" } }, required: [key] },
+      then: {
+        properties: {
+          [key]: {
+            allOf: [
+              {
+                if: { properties: { sells_to_households: { const: "unclear" } } },
+                then: { properties: { unclear_reason: { type: "string" } } },
+                else: { properties: { unclear_reason: { const: null } } },
+              },
+              {
+                if: { properties: { status: { const: "deregistered" } }, required: ["status"] },
+                else: {
+                  properties: {
+                    sells_to_households: { type: "string" },
+                    segments: { type: "array" },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
+  ];
+}
+
+function markSegmentsUnique(schema: JsonSchema, blockKey: "electricity" | "gas"): void {
+  const block = (schema.properties as Record<string, JsonSchema>)[blockKey];
+  const anyOf = block?.anyOf as JsonSchema[] | undefined;
+  const objBranch = anyOf?.find((b) => b.type === "object");
+  const segments = (objBranch?.properties as Record<string, JsonSchema> | undefined)?.segments;
+  if (segments) segments.uniqueItems = true;
+}
+
 /** Builds the JSON Schema 2020-12 documents generated from the Zod schemas. */
 export function buildJsonSchemas(): Record<
-  "tariff.schema.json" | "retailer.schema.json",
+  "retailer.schema.json" | "electricity-tariff.schema.json" | "gas-tariff.schema.json",
   JsonSchema
 > {
   const retailer = toJson(Retailer, "retailer.schema.json", "Modo Valle retailer");
   // Post-processing: Zod refinements (superRefine) are not representable in JSON Schema,
   // so the cross-field rules of the retailer schema are mirrored here by hand.
   retailer.allOf = [
-    // unclear_reason is set only when sells_to_households is "unclear".
+    // At least one of electricity or gas must be non-null.
     {
-      if: { properties: { sells_to_households: { const: "unclear" } } },
-      then: { properties: { unclear_reason: { type: "string" } } },
-      else: { properties: { unclear_reason: { const: null } } },
+      anyOf: [
+        { properties: { electricity: { type: "object" } }, required: ["electricity"] },
+        { properties: { gas: { type: "object" } }, required: ["gas"] },
+      ],
     },
-    // sells_to_households, segments and checked_at may be null only when status is
-    // "deregistered". When status is missing or anything else, they must not be null.
+    ...energyBlockRules("electricity"),
+    ...energyBlockRules("gas"),
+    // checked_at may be null only when every non-null energy block is deregistered.
     {
-      if: { properties: { status: { const: "deregistered" } }, required: ["status"] },
-      else: {
-        properties: {
-          sells_to_households: { type: "string" },
-          segments: { type: "array" },
-          checked_at: { type: "string" },
-        },
+      if: {
+        anyOf: [
+          {
+            properties: {
+              electricity: { type: "object", properties: { status: { const: "active" } } },
+            },
+          },
+          {
+            properties: {
+              gas: { type: "object", properties: { status: { const: "active" } } },
+            },
+          },
+        ],
       },
+      then: { properties: { checked_at: { type: "string" } } },
     },
   ];
-  const segments = (retailer.properties as Record<string, JsonSchema>).segments;
-  if (segments) segments.uniqueItems = true;
+  markSegmentsUnique(retailer, "electricity");
+  markSegmentsUnique(retailer, "gas");
 
-  const tariff = toJson(Tariff, "tariff.schema.json", "Modo Valle tariff");
+  const electricityTariff = toJson(
+    Tariff,
+    "electricity-tariff.schema.json",
+    "Modo Valle electricity tariff",
+  );
   // Post-processing: cross-field rules from the Zod superRefine, mirrored by hand.
-  tariff.allOf = [
+  electricityTariff.allOf = [
     // indexed block set if and only if pricing_type is indexed.
     {
       if: { properties: { pricing_type: { const: "indexed" } }, required: ["pricing_type"] },
@@ -113,9 +166,57 @@ export function buildJsonSchemas(): Record<
       else: { properties: { unusual_reason: { type: "null" } } },
     },
   ];
-  const notPublished = (tariff.properties as Record<string, JsonSchema>).not_published;
-  if (notPublished) notPublished.uniqueItems = true;
-  return { "tariff.schema.json": tariff, "retailer.schema.json": retailer };
+  const elecNotPublished = (electricityTariff.properties as Record<string, JsonSchema>)
+    .not_published;
+  if (elecNotPublished) elecNotPublished.uniqueItems = true;
+
+  const gasTariff = toJson(GasTariff, "gas-tariff.schema.json", "Modo Valle gas tariff");
+  gasTariff.allOf = [
+    // indexed block set if and only if pricing_type is indexed.
+    {
+      if: { properties: { pricing_type: { const: "indexed" } }, required: ["pricing_type"] },
+      then: { properties: { indexed: { type: "object" } } },
+      else: { properties: { indexed: { type: "null" } } },
+    },
+    // flat_fee block set if and only if pricing_type is flat_fee.
+    {
+      if: { properties: { pricing_type: { const: "flat_fee" } }, required: ["pricing_type"] },
+      then: { properties: { flat_fee: { type: "object" } } },
+      else: { properties: { flat_fee: { type: "null" } } },
+    },
+    // derived requires rates_version.
+    {
+      if: { properties: { taxes: { properties: { derived: { const: true } } } } },
+      then: { properties: { taxes: { properties: { rates_version: { type: "string" } } } } },
+      else: { properties: { taxes: { properties: { rates_version: { type: "null" } } } } },
+    },
+    // conditional extras need a non-empty condition.
+    {
+      properties: {
+        extras: {
+          items: {
+            if: { properties: { mode: { const: "conditional" } }, required: ["mode"] },
+            then: { properties: { condition: { type: "string", minLength: 1 } } },
+            else: { properties: { condition: { type: "null" } } },
+          },
+        },
+      },
+    },
+    // unusual_reason required when unusual is true, null otherwise.
+    {
+      if: { properties: { unusual: { const: true } }, required: ["unusual"] },
+      then: { properties: { unusual_reason: { type: "string", minLength: 1 } } },
+      else: { properties: { unusual_reason: { type: "null" } } },
+    },
+  ];
+  const gasNotPublished = (gasTariff.properties as Record<string, JsonSchema>).not_published;
+  if (gasNotPublished) gasNotPublished.uniqueItems = true;
+
+  return {
+    "retailer.schema.json": retailer,
+    "electricity-tariff.schema.json": electricityTariff,
+    "gas-tariff.schema.json": gasTariff,
+  };
 }
 
 export function serializeJsonSchema(schema: JsonSchema): string {

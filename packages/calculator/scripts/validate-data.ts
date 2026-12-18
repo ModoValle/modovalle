@@ -2,11 +2,13 @@
  * Validates the published data in ModoValle/data against the Zod schemas.
  *
  * Downloads the repository tarball of ModoValle/data main (read-only, public),
- * validates every retailers/*.json file with the retailer schema and, when the
- * tariffs/ folder exists, every tariffs/<retailer_id>/<tariff_id>.json file with the
- * tariff schema. Then it cross-checks brands: brand names are unique within each
- * retailer (trimmed, case-insensitive), and a non-null tariff brand must be one of
- * the brands[].name values of its retailer (exact match). Prints a summary and exits with a non-zero status on any error.
+ * validates every retailers/*.json file with the retailer schema, every
+ * tariffs/electricity/<retailer_id>/<tariff_id>.json file with the electricity tariff
+ * schema, and every tariffs/gas/<retailer_id>/<tariff_id>.json file with the gas tariff
+ * schema. Then it verifies parent retailer energy blocks and cross-checks brands:
+ * brand names are unique within each retailer (trimmed, case-insensitive), and a
+ * non-null tariff brand must be one of the brands[].name values of its retailer.
+ * Prints a summary and exits with a non-zero status on any error.
  *
  * Usage: pnpm validate:data
  * Set MODOVALLE_DATA_DIR to validate a local checkout of the data repository instead
@@ -19,7 +21,7 @@ import { join, relative } from "node:path";
 
 import type { z } from "zod";
 
-import { Retailer, Tariff } from "../src/schema/index.js";
+import { GasTariff, Retailer, Tariff } from "../src/schema/index.js";
 import { checkBrands, type ParsedFile } from "../src/schema/brand-checks.js";
 
 const DATA_TARBALL = "https://github.com/ModoValle/data/archive/refs/heads/main.tar.gz";
@@ -81,6 +83,35 @@ function readJsonFiles(root: string, files: string[]): ParsedFile[] {
   return parsed;
 }
 
+function checkEnergyBlocks(
+  retailers: ParsedFile[],
+  tariffs: ParsedFile[],
+  energy: "electricity" | "gas",
+): number {
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const { data } of retailers) {
+    if (typeof data === "object" && data !== null && !Array.isArray(data)) {
+      const id = (data as Record<string, unknown>).id;
+      if (typeof id === "string") byId.set(id, data as Record<string, unknown>);
+    }
+  }
+  let errors = 0;
+  for (const { name, data } of tariffs) {
+    if (typeof data !== "object" || data === null || Array.isArray(data)) continue;
+    const retailerId = (data as Record<string, unknown>).retailer_id;
+    if (typeof retailerId !== "string") continue;
+    const parent = byId.get(retailerId);
+    if (!parent) {
+      console.error(`FAIL ${name}: parent retailer '${retailerId}' not found`);
+      errors += 1;
+    } else if (typeof parent[energy] !== "object" || parent[energy] === null) {
+      console.error(`FAIL ${name}: retailer '${retailerId}' has ${energy}: null`);
+      errors += 1;
+    }
+  }
+  return errors;
+}
+
 async function downloadData(dir: string): Promise<string> {
   const response = await fetch(DATA_TARBALL);
   if (!response.ok) {
@@ -114,28 +145,52 @@ async function main(): Promise<number> {
     const retailers = validateFiles(root, retailerFiles, Retailer);
     const parsedRetailers = readJsonFiles(root, retailerFiles);
 
-    const tariffsDir = join(root, "tariffs");
-    let tariffs: Summary | null = null;
-    let parsedTariffs: ParsedFile[] = [];
-    if (existsSync(tariffsDir)) {
-      const tariffFiles = listJsonFiles(tariffsDir, true);
-      tariffs = validateFiles(root, tariffFiles, Tariff);
-      parsedTariffs = readJsonFiles(root, tariffFiles);
+    const electricityDir = join(root, "tariffs", "electricity");
+    let electricityTariffs: Summary | null = null;
+    let parsedElectricity: ParsedFile[] = [];
+    if (existsSync(electricityDir)) {
+      const files = listJsonFiles(electricityDir, true);
+      electricityTariffs = validateFiles(root, files, Tariff);
+      parsedElectricity = readJsonFiles(root, files);
     }
-    const brandErrors = checkBrands(parsedRetailers, parsedTariffs);
+
+    const gasDir = join(root, "tariffs", "gas");
+    let gasTariffs: Summary | null = null;
+    let parsedGas: ParsedFile[] = [];
+    if (existsSync(gasDir)) {
+      const files = listJsonFiles(gasDir, true);
+      gasTariffs = validateFiles(root, files, GasTariff);
+      parsedGas = readJsonFiles(root, files);
+    }
+
+    const energyErrors =
+      checkEnergyBlocks(parsedRetailers, parsedElectricity, "electricity") +
+      checkEnergyBlocks(parsedRetailers, parsedGas, "gas");
+    const brandErrors = checkBrands(parsedRetailers, [...parsedElectricity, ...parsedGas]);
     console.log(`  brand checks: ${brandErrors === 0 ? "OK" : `${brandErrors} error(s)`}`);
+    console.log(`  energy block checks: ${energyErrors === 0 ? "OK" : `${energyErrors} error(s)`}`);
 
     console.log("");
     console.log("Summary");
     console.log(
-      `  retailers: ${retailers.checked} checked, ${retailers.checked - retailers.failed} valid, ${retailers.failed} invalid`,
+      `  retailers:           ${retailers.checked} checked, ${retailers.checked - retailers.failed} valid, ${retailers.failed} invalid`,
     );
     console.log(
-      tariffs
-        ? `  tariffs:   ${tariffs.checked} checked, ${tariffs.checked - tariffs.failed} valid, ${tariffs.failed} invalid`
-        : "  tariffs:   no tariffs/ folder, skipped",
+      electricityTariffs
+        ? `  electricity tariffs: ${electricityTariffs.checked} checked, ${electricityTariffs.checked - electricityTariffs.failed} valid, ${electricityTariffs.failed} invalid`
+        : "  electricity tariffs: no tariffs/electricity/ folder, skipped",
     );
-    const failed = retailers.failed + (tariffs?.failed ?? 0) + brandErrors;
+    console.log(
+      gasTariffs
+        ? `  gas tariffs:         ${gasTariffs.checked} checked, ${gasTariffs.checked - gasTariffs.failed} valid, ${gasTariffs.failed} invalid`
+        : "  gas tariffs:         no tariffs/gas/ folder, skipped",
+    );
+    const failed =
+      retailers.failed +
+      (electricityTariffs?.failed ?? 0) +
+      (gasTariffs?.failed ?? 0) +
+      brandErrors +
+      energyErrors;
     console.log(failed === 0 ? "Result: OK" : `Result: ${failed} invalid file(s)`);
     return failed === 0 ? 0 : 1;
   } finally {

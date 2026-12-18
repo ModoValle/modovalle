@@ -21,86 +21,6 @@
         "null"
       ]
     },
-    "status": {
-      "type": "string",
-      "enum": [
-        "active",
-        "deregistered"
-      ]
-    },
-    "scope": {
-      "description": "CNMC census scope codes ('Ámbito actuación'), kept raw exactly as the census writes them. N: Nacional (all of Spain). P: Peninsular. p: lowercase 'P' as written in the census (taken as Peninsular). INT FR: Intercambio con Francia. INTER AND: unknown (probably Intercambio con Andorra). SB: Baleares. GC: Gran Canaria. TG: Tenerife. FL: Fuerteventura-Lanzarote. PA: La Palma. HI: El Hierro. CE: Ceuta. ML: Melilla. V, AR, AL, AN, CAT, CG, ME, T: unknown regional or province codes (no legend found). Free text (e.g. 'CAMPRODON LLANARS (GE)': local area Camprodon / Llanars, Girona) is kept raw. Malformed values (e.g. 'GC: TG', 'SB: TG', 'PA: HI', 'SB: CE', colon instead of '; ') are kept raw. N, P and INT FR come from the census page legend; the island/system codes are our reading of the usual non-peninsular electricity systems.",
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "census_entries": {
-      "minItems": 1,
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "pattern": "^R2-[0-9]+$"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "active",
-              "deregistered"
-            ]
-          },
-          "registered_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "deregistered_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "code",
-          "status"
-        ],
-        "additionalProperties": {}
-      }
-    },
-    "census_website": {
-      "description": "Raw value from the census, even if not a URL.",
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
     "website": {
       "description": "Real website after redirects.",
       "anyOf": [
@@ -113,103 +33,31 @@
         }
       ]
     },
-    "sells_to_households": {
-      "anyOf": [
-        {
-          "type": "string",
-          "enum": [
-            "yes",
-            "no",
-            "unclear",
-            "no_public_prices"
-          ]
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "null only for deregistered retailers, which only carry census data."
-    },
-    "unclear_reason": {
-      "anyOf": [
-        {
-          "type": "string",
-          "enum": [
-            "website_down",
-            "no_website",
-            "launching",
-            "not_stated"
-          ]
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Only when sells_to_households is unclear; null otherwise."
-    },
-    "prices_url": {
-      "anyOf": [
-        {
-          "type": "string",
-          "format": "uri"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "prices_format": {
-      "description": "html, pdf, image, simulator, none...",
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "prices_include_taxes": {
-      "anyOf": [
-        {
-          "type": "boolean",
-          "const": true
-        },
-        {
-          "type": "boolean",
-          "const": false
-        },
-        {
-          "type": "string",
-          "const": "selectable"
-        },
-        {
-          "type": "string",
-          "const": "both"
-        },
-        {
-          "type": "string",
-          "const": "unknown"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "evidence_url": {
-      "anyOf": [
-        {
-          "type": "string",
-          "format": "uri"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "evidence": {
+    "brands": {
+      "description": "Commercial brands of the retailer, when it sells under more than one name. Optional: omitted for retailers without separate brands. Brand names are unique within the retailer (compared trimmed and case-insensitively). Tariffs sold under a brand refer to it in their `brand` field.",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
-          "url": {
-            "description": "Source URL; null when the evidence has no URL.",
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Published commercial brand name, e.g. a second brand of the same retailer."
+          },
+          "website": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Brand website; null when not published or unknown."
+          },
+          "electricity_prices_url": {
+            "description": "Page where the brand publishes its electricity prices; null when not published or unknown.",
             "anyOf": [
               {
                 "type": "string",
@@ -220,61 +68,489 @@
               }
             ]
           },
-          "checked_at": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          "gas_prices_url": {
+            "description": "Page where the brand publishes its gas prices; null when not published or unknown.",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
-          "note": {
-            "type": "string"
+          "prices_url": {
+            "description": "Legacy single prices page URL; prefer electricity_prices_url and gas_prices_url.",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
-        "additionalProperties": {}
+        "required": [
+          "name",
+          "website"
+        ],
+        "additionalProperties": false
       }
     },
-    "conditions": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "checked_at": {
+    "electricity": {
       "anyOf": [
         {
-          "type": "string",
-          "format": "date-time",
-          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "active",
+                "deregistered"
+              ]
+            },
+            "scope": {
+              "description": "CNMC census scope codes ('Ámbito actuación'), kept raw exactly as the census writes them. N: Nacional (all of Spain). P: Peninsular. p: lowercase 'P' as written in the census (taken as Peninsular). INT FR: Intercambio con Francia. INTER AND: unknown (probably Intercambio con Andorra). SB: Baleares. GC: Gran Canaria. TG: Tenerife. FL: Fuerteventura-Lanzarote. PA: La Palma. HI: El Hierro. CE: Ceuta. ML: Melilla. V, AR, AL, AN, CAT, CG, ME, T: unknown regional or province codes (no legend found). Free text (e.g. 'CAMPRODON LLANARS (GE)': local area Camprodon / Llanars, Girona) is kept raw. Malformed values (e.g. 'GC: TG', 'SB: TG', 'PA: HI', 'SB: CE', colon instead of '; ') are kept raw. N, P and INT FR come from the census page legend; the island/system codes are our reading of the usual non-peninsular electricity systems.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "census_entries": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^R2-[0-9]+$"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "deregistered"
+                    ]
+                  },
+                  "registered_at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "deregistered_at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "status"
+                ],
+                "additionalProperties": {}
+              }
+            },
+            "census_website": {
+              "description": "Raw value from the CNMC electricity census, even if not a URL.",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sells_to_households": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "yes",
+                    "no",
+                    "unclear",
+                    "no_public_prices"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "null only for deregistered entries, which only carry census data."
+            },
+            "unclear_reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "website_down",
+                    "no_website",
+                    "launching",
+                    "not_stated"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only when sells_to_households is unclear; null otherwise."
+            },
+            "segments": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "households",
+                      "businesses",
+                      "communities"
+                    ]
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Customer types the retailer sells to according to its own website; [] if unknown; null only when status is deregistered. Items are unique.",
+              "uniqueItems": true
+            },
+            "prices_url": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uri"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "prices_format": {
+              "description": "html, pdf, image, simulator, none...",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "prices_include_taxes": {
+              "anyOf": [
+                {
+                  "type": "boolean",
+                  "const": true
+                },
+                {
+                  "type": "boolean",
+                  "const": false
+                },
+                {
+                  "type": "string",
+                  "const": "selectable"
+                },
+                {
+                  "type": "string",
+                  "const": "both"
+                },
+                {
+                  "type": "string",
+                  "const": "unknown"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "evidence_url": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uri"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "census_entries",
+            "sells_to_households",
+            "unclear_reason",
+            "segments"
+          ],
+          "additionalProperties": {}
         },
         {
           "type": "null"
         }
       ],
-      "description": "When the retailer data was last checked; null only for deregistered retailers."
+      "description": "CNMC electricity retailer census and retail information, or null if the retailer is gas-only."
     },
-    "requests": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 9007199254740991
+    "gas": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "active",
+                "deregistered"
+              ]
+            },
+            "census_entries": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sifco_code": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "CNMC SIFCO code from the gas census (censo/4), e.g. '617'; null when absent. Not globally unique across deregistered entries."
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "deregistered"
+                    ]
+                  },
+                  "registered_at": {
+                    "description": "Activity start date in YYYY-MM-DD; future dates are allowed.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "deregistered_at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "scope_text": {
+                    "description": "Raw CNMC gas census scope text, e.g. 'Mayorista', or null when blank.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "customer_service_phone": {
+                    "description": "Customer service phone published in the CNMC gas census, or null when blank.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "sifco_code",
+                  "status"
+                ],
+                "additionalProperties": {}
+              }
+            },
+            "census_website": {
+              "description": "Raw value from the CNMC gas census, if present.",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sells_to_households": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "yes",
+                    "no",
+                    "unclear",
+                    "no_public_prices"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "null only for deregistered entries, which only carry census data."
+            },
+            "unclear_reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "website_down",
+                    "no_website",
+                    "launching",
+                    "not_stated"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only when sells_to_households is unclear; null otherwise."
+            },
+            "segments": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "households",
+                      "businesses",
+                      "communities"
+                    ]
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Customer types the retailer sells to according to its own website; [] if unknown; null only when status is deregistered. Items are unique.",
+              "uniqueItems": true
+            },
+            "prices_url": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uri"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "prices_format": {
+              "description": "html, pdf, image, simulator, none...",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "prices_include_taxes": {
+              "anyOf": [
+                {
+                  "type": "boolean",
+                  "const": true
+                },
+                {
+                  "type": "boolean",
+                  "const": false
+                },
+                {
+                  "type": "string",
+                  "const": "selectable"
+                },
+                {
+                  "type": "string",
+                  "const": "both"
+                },
+                {
+                  "type": "string",
+                  "const": "unknown"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "evidence_url": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uri"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "census_entries",
+            "sells_to_households",
+            "unclear_reason",
+            "segments"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "CNMC gas retailer census and retail information, or null if the retailer is electricity-only."
     },
-    "segments": {
+    "service_area": {
       "anyOf": [
         {
           "type": "array",
           "items": {
-            "type": "string",
-            "enum": [
-              "households",
-              "businesses",
-              "communities"
-            ]
+            "type": "string"
           }
         },
         {
           "type": "null"
         }
       ],
-      "description": "Customer types the retailer sells to according to its own website; [] if unknown. Items are unique.",
-      "uniqueItems": true
+      "description": "Real service area from the website: null if it sells across all of Spain or unknown; otherwise municipalities/provinces exactly as the website states. When null, consumers fall back to electricity.scope."
     },
     "membership_required": {
       "anyOf": [
@@ -314,51 +590,25 @@
       ],
       "description": "For cooperatives that only sell to members. null if unknown or not applicable."
     },
-    "service_area": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Real service area from the website: null if it sells across all of Spain or unknown; otherwise municipalities/provinces exactly as the website states. When null, consumers fall back to scope."
-    },
     "accepting_new_customers": {
       "type": [
         "boolean",
         "null"
       ]
     },
-    "brands": {
-      "description": "Commercial brands of the retailer, when it sells under more than one name. Optional: omitted for retailers without separate brands. Brand names are unique within the retailer (compared trimmed and case-insensitively). Tariffs sold under a brand refer to it in their `brand` field.",
+    "conditions": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "evidence": {
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Published commercial brand name, e.g. a second brand of the same retailer."
-          },
-          "website": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uri"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Brand website; null when not published or unknown."
-          },
-          "prices_url": {
-            "description": "Page where the brand publishes its prices; null when not published or unknown.",
+          "url": {
+            "description": "Source URL; null when the evidence has no URL.",
             "anyOf": [
               {
                 "type": "string",
@@ -368,17 +618,39 @@
                 "type": "null"
               }
             ]
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "note": {
+            "type": "string"
           }
         },
-        "required": [
-          "name",
-          "website"
-        ],
-        "additionalProperties": false
+        "additionalProperties": {}
       }
     },
+    "checked_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "When the retailer data was last checked; null only when every non-null energy block has status deregistered."
+    },
+    "requests": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
     "sells_gas": {
-      "description": "Whether the retailer also sells gas: true, false, or null when unknown. Optional: omitted when not collected.",
+      "description": "Legacy flag indicating whether the retailer also sells gas; superseded by the gas block.",
       "type": [
         "boolean",
         "null"
@@ -388,36 +660,100 @@
   "required": [
     "id",
     "name",
-    "census_entries",
-    "sells_to_households",
-    "unclear_reason",
-    "checked_at",
-    "segments",
-    "membership_required",
+    "electricity",
+    "gas",
     "service_area",
-    "accepting_new_customers"
+    "membership_required",
+    "accepting_new_customers",
+    "checked_at"
   ],
   "additionalProperties": {},
   "allOf": [
     {
+      "anyOf": [
+        {
+          "properties": {
+            "electricity": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "electricity"
+          ]
+        },
+        {
+          "properties": {
+            "gas": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "gas"
+          ]
+        }
+      ]
+    },
+    {
       "if": {
         "properties": {
-          "sells_to_households": {
-            "const": "unclear"
+          "electricity": {
+            "type": "object"
           }
-        }
+        },
+        "required": [
+          "electricity"
+        ]
       },
       "then": {
         "properties": {
-          "unclear_reason": {
-            "type": "string"
-          }
-        }
-      },
-      "else": {
-        "properties": {
-          "unclear_reason": {
-            "const": null
+          "electricity": {
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "sells_to_households": {
+                      "const": "unclear"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "unclear_reason": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "unclear_reason": {
+                      "const": null
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "deregistered"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "else": {
+                  "properties": {
+                    "sells_to_households": {
+                      "type": "string"
+                    },
+                    "segments": {
+                      "type": "array"
+                    }
+                  }
+                }
+              }
+            ]
           }
         }
       }
@@ -425,22 +761,99 @@
     {
       "if": {
         "properties": {
-          "status": {
-            "const": "deregistered"
+          "gas": {
+            "type": "object"
           }
         },
         "required": [
-          "status"
+          "gas"
         ]
       },
-      "else": {
+      "then": {
         "properties": {
-          "sells_to_households": {
-            "type": "string"
+          "gas": {
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "sells_to_households": {
+                      "const": "unclear"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "unclear_reason": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "unclear_reason": {
+                      "const": null
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "deregistered"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "else": {
+                  "properties": {
+                    "sells_to_households": {
+                      "type": "string"
+                    },
+                    "segments": {
+                      "type": "array"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "properties": {
+              "electricity": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "const": "active"
+                  }
+                }
+              }
+            }
           },
-          "segments": {
-            "type": "array"
-          },
+          {
+            "properties": {
+              "gas": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "const": "active"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
           "checked_at": {
             "type": "string"
           }

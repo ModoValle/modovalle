@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/ModoValle/data/main/schemas/tariff.schema.json",
-  "title": "Modo Valle tariff",
+  "$id": "https://raw.githubusercontent.com/ModoValle/data/main/schemas/electricity-tariff.schema.json",
+  "title": "Modo Valle electricity tariff",
   "type": "object",
   "properties": {
     "$schema": {

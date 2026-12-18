@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { DateTime, IsoDate, Slug } from "./common.js";
 
-// Tariff schema for tariffs/<retailer_id>/<tariff_id>.json.
+// Electricity tariff schema for tariffs/electricity/<retailer_id>/<tariff_id>.json.
 // Global rules:
 // - unknown values are null, never 0; prices are strictly positive when known;
 // - prices are stored exactly as published, with explicit units and tax flags;

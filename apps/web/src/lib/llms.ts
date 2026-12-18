@@ -23,8 +23,18 @@ export interface LlmsBundle {
   tariffs?: { file: string; record: Record<string, unknown> }[];
 }
 
+function electricityStatus(record: Record<string, unknown>): unknown {
+  if ("electricity" in record) {
+    const elec = record.electricity;
+    return typeof elec === "object" && elec !== null
+      ? (elec as Record<string, unknown>).status
+      : null;
+  }
+  return record.status;
+}
+
 function count(records: Record<string, unknown>[], status: string): number {
-  return records.filter((r) => r.status === status).length;
+  return records.filter((r) => electricityStatus(r) === status).length;
 }
 
 function dataCommitLine(bundle: LlmsBundle): string | null {
@@ -102,8 +112,13 @@ export function renderLlmsTxt(bundle: LlmsBundle): string {
   }
   const tariffs = (bundle.tariffs ?? []).map((t) => t.record);
   if (tariffs.length > 0) {
-    const tariffRetailers = new Set((bundle.tariffs ?? []).map((t) => t.file.split("/")[0] ?? ""))
-      .size;
+    const tariffRetailers = new Set(
+      (bundle.tariffs ?? []).map((t) => {
+        if (typeof t.record.retailer_id === "string") return t.record.retailer_id;
+        const parts = t.file.split("/");
+        return parts[parts.length - 2] ?? "";
+      }),
+    ).size;
     const byType = ["fixed", "time_of_use", "indexed", "flat_fee"].map(
       (k) => tariffs.filter((t) => t.pricing_type === k).length + " " + k,
     );

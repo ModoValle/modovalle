@@ -60,28 +60,31 @@ function schemaProblems(text: string, schemas: { file: string }[]): string[] {
 describe("llms.txt schemas", () => {
   const schemas = [
     { file: "retailer.schema.json", title: "Modo Valle retailer" },
-    { file: "tariff.schema.json", title: "Modo Valle tariff" },
+    { file: "electricity-tariff.schema.json", title: "Modo Valle electricity tariff" },
+    { file: "gas-tariff.schema.json", title: "Modo Valle gas tariff" },
   ];
 
   it("lists every bundled schema with a link pinned to the bundled commit", () => {
     const text = renderLlmsTxt(bundle(schemas));
     expect(schemaProblems(text, schemas)).toEqual([]);
     expect(renderSchemasSection(bundle(schemas))).toContain(
-      "https://github.com/ModoValle/data/blob/" + COMMIT + "/schemas/tariff.schema.json",
+      "https://github.com/ModoValle/data/blob/" +
+        COMMIT +
+        "/schemas/electricity-tariff.schema.json",
     );
   });
 
   it("does not mention a schema that is not in the bundle", () => {
     const only = [schemas[0]!];
     const text = renderLlmsTxt(bundle(only));
-    expect(text).not.toContain("tariff.schema.json");
+    expect(text).not.toContain("electricity-tariff.schema.json");
     expect(schemaProblems(text, only)).toEqual([]);
   });
 
   it("detects a stale mention of a schema file", () => {
     const stale = renderLlmsTxt(bundle(schemas)) + "\nSee tariff.schema.json.\n";
     expect(schemaProblems(stale, [schemas[0]!])).toContain(
-      "mentions missing schema tariff.schema.json",
+      "mentions missing schema electricity-tariff.schema.json",
     );
   });
 

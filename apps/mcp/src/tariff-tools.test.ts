@@ -6,7 +6,10 @@ import { datasetInfo, getRetailer, getTariff, searchTariffs } from "./tools.js";
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 
 function retailer(id: string) {
-  return { file: `${id}.json`, record: { id, name: id, status: "active" } };
+  return {
+    file: `${id}.json`,
+    record: { id, name: id, electricity: { status: "active" }, gas: null },
+  };
 }
 
 function tariff(
@@ -15,7 +18,7 @@ function tariff(
   fields: Record<string, unknown> = {},
 ): { file: string; record: Record<string, unknown> } {
   return {
-    file: `${retailerId}/${tariffId}.json`,
+    file: `electricity/${retailerId}/${tariffId}.json`,
     record: {
       retailer_id: retailerId,
       tariff_id: tariffId,
@@ -80,7 +83,7 @@ describe("search_tariffs", () => {
       pricing_type: "fixed",
       status: "active",
       unusual: false,
-      source_url: `https://github.com/ModoValle/data/blob/${COMMIT}/tariffs/alpha/basic.json`,
+      source_url: `https://github.com/ModoValle/data/blob/${COMMIT}/tariffs/electricity/alpha/basic.json`,
       checked_at: "2026-12-16T10:00:00+01:00",
     });
     expect(res.results[0]).not.toHaveProperty("evidence");
@@ -135,7 +138,7 @@ describe("get_tariff", () => {
     ]);
     expect(res.checked_at).toBe("2026-12-16T10:00:00+01:00");
     expect(res.source_url).toBe(
-      `https://github.com/ModoValle/data/blob/${COMMIT}/tariffs/alpha/tou.json`,
+      `https://github.com/ModoValle/data/blob/${COMMIT}/tariffs/electricity/alpha/tou.json`,
     );
   });
 

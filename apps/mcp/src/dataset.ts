@@ -120,12 +120,24 @@ function str(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value : null;
 }
 
+function energyBlock(
+  record: RetailerRecord,
+  energy: "electricity" | "gas",
+): Record<string, unknown> | null {
+  const block = record[energy];
+  return typeof block === "object" && block !== null && !Array.isArray(block)
+    ? (block as Record<string, unknown>)
+    : null;
+}
+
 function collectEvidenceUrls(record: RetailerRecord): string[] {
   const urls: string[] = [];
   const add = (value: unknown): void => {
     const url = str(value);
     if (url !== null && !urls.includes(url)) urls.push(url);
   };
+  add(energyBlock(record, "electricity")?.evidence_url);
+  add(energyBlock(record, "gas")?.evidence_url);
   add(record.evidence_url);
   if (Array.isArray(record.evidence)) {
     for (const item of record.evidence as unknown[]) {
@@ -142,14 +154,15 @@ export function buildDataset(bundle: DataBundle): Dataset {
     const id = str(record.id) ?? file.replace(/\.json$/, "");
     const name = str(record.name) ?? id;
     const tax = str(record.tax_id);
+    const elec = energyBlock(record, "electricity");
     return {
       id,
       record,
       source_url: `https://github.com/${bundle.source.repo}/blob/${ref}/retailers/${file}`,
       evidence_urls: collectEvidenceUrls(record),
       checked_at: str(record.checked_at),
-      status: str(record.status),
-      sells_to_households: str(record.sells_to_households),
+      status: str(elec?.status),
+      sells_to_households: str(elec?.sells_to_households),
       nameKey: normaliseText(name),
       idKey: normaliseText(id),
       taxKey: tax === null ? null : normaliseTaxId(tax),
@@ -158,7 +171,9 @@ export function buildDataset(bundle: DataBundle): Dataset {
   });
   retailers.sort((a, b) => a.nameKey.localeCompare(b.nameKey, "en") || a.id.localeCompare(b.id));
   const tariffs = (bundle.tariffs ?? []).map(({ file, record }): IndexedTariff => {
-    const [dir = "", name = ""] = file.split("/");
+    const parts = file.split("/");
+    const name = parts[parts.length - 1] ?? "";
+    const dir = parts[parts.length - 2] ?? "";
     return {
       retailer_id: str(record.retailer_id) ?? dir,
       tariff_id: str(record.tariff_id) ?? name.replace(/\.json$/, ""),

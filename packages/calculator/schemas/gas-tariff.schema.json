@@ -1,0 +1,1402 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ModoValle/data/main/schemas/gas-tariff.schema.json",
+  "title": "Modo Valle gas tariff",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "retailer_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Stable slug; never changes."
+    },
+    "tariff_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Stable slug, unique within the retailer."
+    },
+    "brand": {
+      "description": "Commercial brand name the tariff is sold under, exactly as listed in the retailer's `brands[].name`. null or omitted when the tariff is sold under the retailer's own name.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "name": {
+      "description": "Tariff name as published; null when the retailer publishes no tariff name.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "url": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^https?:\\/\\/"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Tariff page."
+    },
+    "segment": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "households",
+            "businesses",
+            "communities"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "discontinued",
+        "unknown"
+      ],
+      "description": "Whether the tariff is currently offered. unknown when the source does not say."
+    },
+    "pricing_type": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "regulated_tur",
+            "fixed",
+            "indexed",
+            "flat_fee"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "regulated_tur: regulated Tarifa de Ultimo Recurso published quarterly in the BOE. fixed: fixed variable and fixed terms. indexed: follows a gas market index (e.g. MIBGAS) plus margin/fee. flat_fee: fixed monthly amount for a gas allowance. null: not published or unknown."
+    },
+    "effective_from": {
+      "description": "Start date of the published tariff period (YYYY-MM-DD), e.g. quarterly BOE TUR.",
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "effective_until": {
+      "description": "End date of the published tariff period (YYYY-MM-DD), e.g. quarterly BOE TUR.",
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tolls": {
+      "type": "object",
+      "properties": {
+        "rl1": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "fixed_term": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Fixed term as published, in fixed_term_unit."
+                },
+                "fixed_term_unit": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "eur_day",
+                        "eur_month",
+                        "eur_year",
+                        "unknown"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Unit of fixed_term exactly as published; null when not published; unknown when published with another unit (literal unit kept in price_notes)."
+                },
+                "variable_term_eur_kwh": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Variable energy term as published, in EUR/kWh."
+                },
+                "ex_tax": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "fixed_term": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Ex-tax fixed term in fixed_term_unit, or null."
+                        },
+                        "variable_term_eur_kwh": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Ex-tax variable term in EUR/kWh, or null."
+                        }
+                      },
+                      "required": [
+                        "fixed_term",
+                        "variable_term_eur_kwh"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Ex-tax fixed and variable terms for this toll band: copied when published without taxes, or derived from the versioned tax table."
+                }
+              },
+              "required": [
+                "fixed_term",
+                "fixed_term_unit",
+                "variable_term_eur_kwh",
+                "ex_tax"
+              ],
+              "additionalProperties": false,
+              "description": "Published and ex-tax prices for one gas access toll band (RL.1, RL.2 or RL.3)."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "RL.1 toll band (<= 5,000 kWh/year), or null if not offered."
+        },
+        "rl2": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "fixed_term": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Fixed term as published, in fixed_term_unit."
+                },
+                "fixed_term_unit": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "eur_day",
+                        "eur_month",
+                        "eur_year",
+                        "unknown"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Unit of fixed_term exactly as published; null when not published; unknown when published with another unit (literal unit kept in price_notes)."
+                },
+                "variable_term_eur_kwh": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Variable energy term as published, in EUR/kWh."
+                },
+                "ex_tax": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "fixed_term": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Ex-tax fixed term in fixed_term_unit, or null."
+                        },
+                        "variable_term_eur_kwh": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Ex-tax variable term in EUR/kWh, or null."
+                        }
+                      },
+                      "required": [
+                        "fixed_term",
+                        "variable_term_eur_kwh"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Ex-tax fixed and variable terms for this toll band: copied when published without taxes, or derived from the versioned tax table."
+                }
+              },
+              "required": [
+                "fixed_term",
+                "fixed_term_unit",
+                "variable_term_eur_kwh",
+                "ex_tax"
+              ],
+              "additionalProperties": false,
+              "description": "Published and ex-tax prices for one gas access toll band (RL.1, RL.2 or RL.3)."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "RL.2 toll band (5,000-15,000 kWh/year), or null if not offered."
+        },
+        "rl3": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "fixed_term": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Fixed term as published, in fixed_term_unit."
+                },
+                "fixed_term_unit": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "eur_day",
+                        "eur_month",
+                        "eur_year",
+                        "unknown"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Unit of fixed_term exactly as published; null when not published; unknown when published with another unit (literal unit kept in price_notes)."
+                },
+                "variable_term_eur_kwh": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Variable energy term as published, in EUR/kWh."
+                },
+                "ex_tax": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "fixed_term": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Ex-tax fixed term in fixed_term_unit, or null."
+                        },
+                        "variable_term_eur_kwh": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Ex-tax variable term in EUR/kWh, or null."
+                        }
+                      },
+                      "required": [
+                        "fixed_term",
+                        "variable_term_eur_kwh"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Ex-tax fixed and variable terms for this toll band: copied when published without taxes, or derived from the versioned tax table."
+                }
+              },
+              "required": [
+                "fixed_term",
+                "fixed_term_unit",
+                "variable_term_eur_kwh",
+                "ex_tax"
+              ],
+              "additionalProperties": false,
+              "description": "Published and ex-tax prices for one gas access toll band (RL.1, RL.2 or RL.3)."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "RL.3 toll band (15,000-50,000 kWh/year), or null if not offered."
+        }
+      },
+      "required": [
+        "rl1",
+        "rl2",
+        "rl3"
+      ],
+      "additionalProperties": false,
+      "description": "Prices by household gas access toll band; null for any band the tariff does not offer."
+    },
+    "taxes": {
+      "type": "object",
+      "properties": {
+        "prices_include_taxes": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "const": true
+            },
+            {
+              "type": "boolean",
+              "const": false
+            },
+            {
+              "type": "string",
+              "const": "both"
+            },
+            {
+              "type": "string",
+              "const": "selectable"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "As published: true = prices include taxes, false = exclude taxes, both = both figures shown (stored numbers are without taxes), selectable = toggle, null = not published or unknown."
+        },
+        "includes_vat": {
+          "description": "Published prices include VAT/IGIC/IPSI; null = not stated.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "includes_hydrocarbon_tax": {
+          "description": "Published variable term includes the special hydrocarbon tax (IEH, Impuesto Especial sobre Hidrocarburos: 0.00234 EUR/kWh volumetric on household gas consumption, not a percentage); null = not stated.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "vat_rate_percent": {
+          "description": "VAT/IGIC/IPSI rate if stated.",
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hydrocarbon_tax_eur_kwh": {
+          "description": "Published IEH rate in EUR/kWh if stated (standard domestic rate is 0.00234 EUR/kWh).",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tax_territory": {
+          "description": "Territory whose taxes the prices use; null = not stated.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "peninsula_balearics",
+                "canary_islands",
+                "ceuta",
+                "melilla"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "derived": {
+          "type": "boolean",
+          "description": "true when tolls.*.ex_tax values were derived from the tax table rather than published."
+        },
+        "rates_version": {
+          "description": "Version of the tax rates table used when derived is true; else null.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "description": "Optional tax note as published.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "prices_include_taxes",
+        "includes_vat",
+        "includes_hydrocarbon_tax",
+        "derived",
+        "rates_version"
+      ],
+      "additionalProperties": false
+    },
+    "fees": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "management_fee",
+              "service_fee",
+              "margin",
+              "other"
+            ]
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "eur_day",
+              "eur_month",
+              "eur_year",
+              "eur_kwh",
+              "unknown"
+            ]
+          },
+          "includes_taxes": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "optional": {
+            "description": "true when the fee only applies under a condition.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "condition": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tax_regime": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "vat_only",
+                  "ieh_and_vat",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tax regime of the fee when known: vat_only (subject to VAT/IGIC/IPSI only), ieh_and_vat (subject to IEH and VAT/IGIC/IPSI), unknown or null."
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "amount",
+          "unit",
+          "includes_taxes",
+          "optional",
+          "condition"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "indexed": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "index": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "MIBGAS",
+                    "TTF",
+                    "other"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "margin_eur_kwh": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "formula_text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "index",
+            "margin_eur_kwh",
+            "formula_text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Only for pricing_type = indexed."
+    },
+    "flat_fee": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "monthly_fee": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Fixed amount per month, as published."
+            },
+            "includes_taxes": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "included": {
+              "description": "What the flat fee includes, e.g. an energy allowance in kWh.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "monthly_fee",
+            "includes_taxes",
+            "included"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Only for pricing_type = flat_fee."
+    },
+    "price_notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "pattern": "^(\\/([^~/]|~[01])*)+$",
+            "description": "JSON pointer of the field the note refers to."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "from_price",
+              "range",
+              "formula",
+              "bands",
+              "other"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^https?:\\/\\/"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "field",
+          "kind",
+          "text",
+          "source_url"
+        ],
+        "additionalProperties": false,
+        "description": "Published text about prices that is not itself a stored price: 'desde' prices, ranges, indexed formulas, own band hours."
+      }
+    },
+    "intro_offer": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "months": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Duration in months; null if not stated."
+            },
+            "discount_percent": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 100
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "applies_to": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "variable",
+                    "fixed",
+                    "whole_bill"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "conditions": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "months",
+            "discount_percent",
+            "applies_to",
+            "conditions"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Introductory offer (e.g. first-year discount): discount and duration."
+    },
+    "lock_in": {
+      "type": "object",
+      "properties": {
+        "permanence": {
+          "description": "true = lock-in (permanencia); false = explicitly none; null = not published.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "duration_months": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "exit_penalty": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "amount": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "formula": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source_url": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^https?:\\/\\/"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "amount",
+                "formula",
+                "source_url"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "permanence",
+        "duration_months",
+        "exit_penalty"
+      ],
+      "additionalProperties": false
+    },
+    "extras": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "discount",
+                  "service",
+                  "ev",
+                  "bundle",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "included",
+              "optional_addon",
+              "restricted_to_tariffs",
+              "conditional"
+            ],
+            "description": "included; optional_addon; restricted_to_tariffs: only with certain tariffs; conditional: depends on a condition such as direct debit or e-billing (see condition)."
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "unit": {
+                    "type": "string",
+                    "enum": [
+                      "eur_day",
+                      "eur_month",
+                      "eur_year",
+                      "eur_once",
+                      "unknown"
+                    ]
+                  },
+                  "includes_taxes": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "text": {
+                    "description": "Cost as published ('free', 'not_published', ...).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "unit",
+                  "includes_taxes",
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "restricted_to_tariffs": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tariff names or ids the extra is limited to; only for restricted_to_tariffs."
+          },
+          "condition": {
+            "description": "Condition as published, verbatim. Required (non-empty) when mode is conditional; null otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^https?:\\/\\/"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "quote": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "url",
+                  "quote"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "mode",
+          "cost",
+          "restricted_to_tariffs",
+          "condition",
+          "evidence"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Optional extras, add-ons and conditional discounts (including dual electricity+gas discounts; never baked into base prices)."
+    },
+    "bundle": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "electricity_gas",
+                "electricity_service",
+                "electricity_ev",
+                "other"
+              ]
+            },
+            "base_tariff_name": {
+              "description": "Name of the standalone tariff this bundle modifies.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "price_note": {
+              "description": "Bundle price or discount as published, if any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "base_tariff_name",
+            "price_note"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Set when the row is a bundle variant (e.g. electricity + gas); null for standalone."
+    },
+    "conditions": {
+      "description": "Other tariff conditions, as published.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "unusual": {
+      "type": "boolean"
+    },
+    "unusual_reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "valid_from": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "valid_to": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "checked_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "not_published": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(\\/([^~/]|~[01])*)+$"
+      },
+      "description": "JSON pointers of fields that were looked for and are not published by the retailer. Their value is null. Fields not listed and null are unknown or not applicable.",
+      "uniqueItems": true
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^https?:\\/\\/"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Source URL; null when the evidence has no URL."
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(\\/([^~/]|~[01])*)+$"
+            },
+            "description": "JSON pointers of the fields this evidence backs; [] when not specified."
+          }
+        },
+        "required": [
+          "url",
+          "checked_at",
+          "quote",
+          "fields"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "retailer_id",
+    "tariff_id",
+    "name",
+    "url",
+    "segment",
+    "status",
+    "pricing_type",
+    "tolls",
+    "taxes",
+    "fees",
+    "indexed",
+    "flat_fee",
+    "price_notes",
+    "intro_offer",
+    "lock_in",
+    "extras",
+    "bundle",
+    "conditions",
+    "unusual",
+    "unusual_reason",
+    "checked_at",
+    "not_published",
+    "evidence"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "pricing_type": {
+            "const": "indexed"
+          }
+        },
+        "required": [
+          "pricing_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "indexed": {
+            "type": "object"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "indexed": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "pricing_type": {
+            "const": "flat_fee"
+          }
+        },
+        "required": [
+          "pricing_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "flat_fee": {
+            "type": "object"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "flat_fee": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "taxes": {
+            "properties": {
+              "derived": {
+                "const": true
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "taxes": {
+            "properties": {
+              "rates_version": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "taxes": {
+            "properties": {
+              "rates_version": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "extras": {
+          "items": {
+            "if": {
+              "properties": {
+                "mode": {
+                  "const": "conditional"
+                }
+              },
+              "required": [
+                "mode"
+              ]
+            },
+            "then": {
+              "properties": {
+                "condition": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "condition": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "unusual": {
+            "const": true
+          }
+        },
+        "required": [
+          "unusual"
+        ]
+      },
+      "then": {
+        "properties": {
+          "unusual_reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "unusual_reason": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}

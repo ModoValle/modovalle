@@ -1,22 +1,30 @@
 // Fictional example data for tests only. Not real retailers or tariffs.
-import type { Retailer, Tariff } from "./index.js";
+import type { GasTariff, Retailer, Tariff } from "./index.js";
 
 export const exampleRetailer: Retailer = {
   id: "example-energia",
   name: "Example Energía (fictional)",
   tax_id: null,
-  status: "active",
-  scope: ["P", "SB", "GC: TG"],
-  census_entries: [
-    { code: "R2-999", status: "active", registered_at: "2020-01-01", deregistered_at: null },
-  ],
-  census_website: "www.example.com",
   website: "https://example.com/",
-  sells_to_households: "yes",
-  unclear_reason: null,
-  prices_url: "https://example.com/tarifas",
-  prices_format: "html",
-  prices_include_taxes: false,
+  membership_required: null,
+  service_area: null,
+  accepting_new_customers: true,
+  conditions: null,
+  electricity: {
+    status: "active",
+    scope: ["P", "SB", "GC: TG"],
+    census_entries: [
+      { code: "R2-999", status: "active", registered_at: "2020-01-01", deregistered_at: null },
+    ],
+    census_website: "www.example.com",
+    sells_to_households: "yes",
+    unclear_reason: null,
+    segments: ["households"],
+    prices_url: "https://example.com/tarifas",
+    prices_format: "html",
+    prices_include_taxes: false,
+  },
+  gas: null,
   evidence: [
     {
       url: "https://example.com/tarifas",
@@ -24,13 +32,74 @@ export const exampleRetailer: Retailer = {
       note: "segments: example",
     },
   ],
-  conditions: null,
   checked_at: "2026-12-16T10:00:00+01:00",
   requests: 3,
-  segments: ["households"],
-  membership_required: null,
-  service_area: null,
-  accepting_new_customers: true,
+};
+
+export const exampleGasTariff: GasTariff = {
+  retailer_id: "example-energia",
+  tariff_id: "example-gas-hogar",
+  name: "Example Gas Hogar (fictional)",
+  url: "https://example.com/gas/hogar",
+  segment: "households",
+  status: "active",
+  pricing_type: "fixed",
+  effective_from: "2026-10-01",
+  effective_until: null,
+  tolls: {
+    rl1: {
+      fixed_term: 5.05,
+      fixed_term_unit: "eur_month",
+      variable_term_eur_kwh: 0.0562,
+      ex_tax: { fixed_term: 5.05, variable_term_eur_kwh: 0.0562 },
+    },
+    rl2: {
+      fixed_term: 9.8,
+      fixed_term_unit: "eur_month",
+      variable_term_eur_kwh: 0.0531,
+      ex_tax: { fixed_term: 9.8, variable_term_eur_kwh: 0.0531 },
+    },
+    rl3: null,
+  },
+  taxes: {
+    prices_include_taxes: false,
+    includes_vat: false,
+    includes_hydrocarbon_tax: false,
+    derived: false,
+    rates_version: null,
+  },
+  fees: [
+    {
+      name: "Example meter rental",
+      kind: "service_fee",
+      amount: 0.58,
+      unit: "eur_month",
+      tax_regime: "vat_only",
+      includes_taxes: false,
+      optional: false,
+      condition: null,
+    },
+  ],
+  indexed: null,
+  flat_fee: null,
+  intro_offer: null,
+  lock_in: { permanence: false, duration_months: null, exit_penalty: null },
+  extras: [],
+  bundle: null,
+  conditions: null,
+  price_notes: [],
+  unusual: false,
+  unusual_reason: null,
+  not_published: [],
+  evidence: [
+    {
+      url: "https://example.com/gas/hogar",
+      checked_at: "2026-12-16T10:00:00+01:00",
+      quote: null,
+      fields: ["/tolls/rl1", "/tolls/rl2"],
+    },
+  ],
+  checked_at: "2026-12-16T10:00:00+01:00",
 };
 
 export const exampleTariff: Tariff = {

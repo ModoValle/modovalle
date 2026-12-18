@@ -962,7 +962,8 @@ export function convertRow(row: Row, line: number): RowResult {
   }
 
   const doc = {
-    $schema: "https://raw.githubusercontent.com/ModoValle/data/main/schemas/tariff.schema.json",
+    $schema:
+      "https://raw.githubusercontent.com/ModoValle/data/main/schemas/electricity-tariff.schema.json",
     retailer_id: retailerId,
     tariff_id: tariffId,
     name,
