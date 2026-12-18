@@ -79,13 +79,20 @@ describe("multi-brand retailers in the MCP tools", () => {
     expect(res.found).toBe(true);
     if (!res.found) return;
     expect(res.retailer.brands).toEqual(brands);
-    expect(res.tariffs).toEqual([
+    expect(
+      res.electricity_tariffs.map(({ tariff_id, name, brand, pricing_type }) => ({
+        tariff_id,
+        name,
+        brand,
+        pricing_type,
+      })),
+    ).toEqual([
       { tariff_id: "alfa-plan", name: "alfa-plan", brand: null, pricing_type: "fixed" },
       { tariff_id: "chippio-plan", name: "chippio-plan", brand: "Chippío", pricing_type: "fixed" },
     ]);
   });
 
-  it("search_tariffs filters by brand, ignoring case and accents, and returns brand", () => {
+  it("search_electricity_tariffs filters by brand, ignoring case and accents, and returns brand", () => {
     for (const brand of ["chippio", "CHIPPÍO", " Chippío "]) {
       const res = searchTariffs({ brand }, ds);
       expect(res.results.map((r) => r.tariff_id)).toEqual(["chippio-plan"]);
@@ -101,7 +108,7 @@ describe("multi-brand retailers in the MCP tools", () => {
     ]);
   });
 
-  it("get_tariff returns the full record with brand and the matching brand details", () => {
+  it("get_electricity_tariff returns the full record with brand and the matching brand details", () => {
     const res = getTariff({ retailer_id: "alfa", tariff_id: "chippio-plan" }, ds);
     expect(res.found).toBe(true);
     if (!res.found) return;

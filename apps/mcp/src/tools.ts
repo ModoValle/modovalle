@@ -43,12 +43,34 @@ import {
   type ExclusionReason,
   type Territory,
 } from "./estimate.js";
+import {
+  GAS_ESTIMATE_PRICING_TYPES,
+  GAS_EXCLUSION_REASONS,
+  GAS_PRICING_TYPES,
+  GAS_TAX_RATES_VERSION,
+  GAS_TERRITORIES,
+  GAS_TOLLS,
+  compareGasResults,
+  evaluateGasTariff,
+  gasFeesSummary,
+  hasGasToll,
+  normalizedGasTolls,
+  selectGasToll,
+  type GasEstimateInput,
+  type GasEstimateResult,
+  type GasExclusionReason,
+  type GasTerritory,
+  type GasToll,
+} from "./estimate-gas.js";
+import { getGasTaxRates } from "../../../packages/calculator/src/schema/tax-rates.js";
 
 export const DEFAULT_LIMIT = 20;
 export const MAX_LIMIT = 100;
 
 export const SELLS_TO_HOUSEHOLDS = ["yes", "no_public_prices", "no", "unclear"] as const;
 export const RETAILER_STATUS = ["active", "deregistered"] as const;
+export const ENERGY_FILTERS = ["electricity", "gas", "both"] as const;
+export type EnergyFilter = (typeof ENERGY_FILTERS)[number];
 
 export interface RetailerSource {
   /** GitHub URL of the retailer file in ModoValle/data, at the bundled commit. */
@@ -80,17 +102,23 @@ export const searchInput = {
     .describe(
       "Text to look for in the retailer name, tax id (Spanish NIF/CIF) or the name of one of its commercial brands. Case- and accent-insensitive; matches any part of the name. All words must appear. Omit to list retailers matching only the filters.",
     ),
+  energy: z
+    .enum(ENERGY_FILTERS)
+    .optional()
+    .describe(
+      "Filter by energy supply: 'electricity' (retailers in the CNMC electricity census), 'gas' (retailers in the CNMC gas census), or 'both' (retailers present in both censuses). Omit for all retailers.",
+    ),
   sells_to_households: z
     .enum(SELLS_TO_HOUSEHOLDS)
     .optional()
     .describe(
-      "Filter by whether the retailer sells to households: 'yes' (publishes household prices), 'no_public_prices' (sells to households but publishes no prices), 'no' (does not sell to households), 'unclear' (could not be determined). Deregistered retailers have no value and never match this filter.",
+      "Filter by whether the retailer sells to households: 'yes' (publishes household prices), 'no_public_prices' (sells to households but publishes no prices), 'no' (does not sell to households), 'unclear' (could not be determined). Checked on the selected energy block when energy is 'electricity' or 'gas', or on either block when energy is 'both' or omitted.",
     ),
   status: z
     .enum(RETAILER_STATUS)
     .optional()
     .describe(
-      "Filter by census status: 'active' (currently in the CNMC census) or 'deregistered' (removed from the census). Omit for both.",
+      "Filter by census status: 'active' (currently in the CNMC census) or 'deregistered' (removed from the census). Checked on the selected energy block when energy is 'electricity' or 'gas', or on either block when energy is 'both' or omitted.",
     ),
   limit: z
     .int()
@@ -117,11 +145,26 @@ export const getRetailerInput = {
 
 export type SearchArgs = {
   query?: string | undefined;
+  energy?: EnergyFilter | undefined;
   sells_to_households?: (typeof SELLS_TO_HOUSEHOLDS)[number] | undefined;
   status?: (typeof RETAILER_STATUS)[number] | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
 };
+
+function energySummary(record: Record<string, unknown>, key: "electricity" | "gas") {
+  const raw = record[key];
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const block = raw as Record<string, unknown>;
+  const entries = Array.isArray(block.census_entries) ? block.census_entries : [];
+  return {
+    status: typeof block.status === "string" ? block.status : null,
+    sells_to_households:
+      typeof block.sells_to_households === "string" ? block.sells_to_households : null,
+    prices_url: typeof block.prices_url === "string" ? block.prices_url : null,
+    census_entries_count: entries.length,
+  };
+}
 
 function matchesQuery(r: IndexedRetailer, query: string): boolean {
   const text = normaliseText(query);
@@ -137,12 +180,28 @@ export function searchRetailers(args: SearchArgs, ds: Dataset = getDataset()) {
   const limit = args.limit ?? DEFAULT_LIMIT;
   const offset = args.offset ?? 0;
   const matches = ds.retailers.filter((r) => {
-    if (args.status !== undefined && r.status !== args.status) return false;
-    if (
-      args.sells_to_households !== undefined &&
-      r.sells_to_households !== args.sells_to_households
-    ) {
-      return false;
+    if (args.energy === "electricity" && !r.has_electricity) return false;
+    if (args.energy === "gas" && !r.has_gas) return false;
+    if (args.energy === "both" && (!r.has_electricity || !r.has_gas)) return false;
+
+    if (args.status !== undefined) {
+      const statusMatches =
+        args.energy === "electricity"
+          ? r.status === args.status
+          : args.energy === "gas"
+            ? r.gas_status === args.status
+            : r.status === args.status || r.gas_status === args.status;
+      if (!statusMatches) return false;
+    }
+    if (args.sells_to_households !== undefined) {
+      const sellsMatches =
+        args.energy === "electricity"
+          ? r.sells_to_households === args.sells_to_households
+          : args.energy === "gas"
+            ? r.gas_sells_to_households === args.sells_to_households
+            : r.sells_to_households === args.sells_to_households ||
+              r.gas_sells_to_households === args.sells_to_households;
+      if (!sellsMatches) return false;
     }
     if (args.query !== undefined && !matchesQuery(r, args.query)) return false;
     return true;
@@ -151,22 +210,34 @@ export function searchRetailers(args: SearchArgs, ds: Dataset = getDataset()) {
   return {
     query: args.query ?? null,
     filters: {
+      energy: args.energy ?? null,
       sells_to_households: args.sells_to_households ?? null,
       status: args.status ?? null,
     },
     total_matches: matches.length,
     offset,
     limit,
-    results: page.map((r) => ({
-      id: r.id,
-      name: r.record.name ?? null,
-      tax_id: r.record.tax_id ?? null,
-      status: r.status,
-      sells_to_households: r.sells_to_households,
-      website: r.record.website ?? null,
-      brands: r.record.brands ?? null,
-      ...sourceOf(r),
-    })),
+    results: page.map((r) => {
+      const primaryStatus = args.energy === "gas" ? r.gas_status : (r.status ?? r.gas_status);
+      const primarySells =
+        args.energy === "gas"
+          ? r.gas_sells_to_households
+          : r.has_electricity
+            ? r.sells_to_households
+            : r.gas_sells_to_households;
+      return {
+        id: r.id,
+        name: r.record.name ?? null,
+        tax_id: r.record.tax_id ?? null,
+        status: primaryStatus,
+        sells_to_households: primarySells,
+        electricity: energySummary(r.record, "electricity"),
+        gas: energySummary(r.record, "gas"),
+        website: r.record.website ?? null,
+        brands: r.record.brands ?? null,
+        ...sourceOf(r),
+      };
+    }),
     ...datasetRef(ds),
     license: LICENSE,
     license_url: LICENSE_URL,
@@ -197,7 +268,8 @@ export function getRetailer(args: { id: string }, ds: Dataset = getDataset()) {
   return {
     found: true as const,
     retailer: found.record,
-    tariffs: (ds.tariffsByRetailer.get(found.id) ?? []).map(tariffSummary),
+    electricity_tariffs: (ds.tariffsByRetailer.get(found.id) ?? []).map(tariffSummary),
+    gas_tariffs: (ds.gasTariffsByRetailer.get(found.id) ?? []).map(tariffSummary),
     ...sourceOf(found),
     ...datasetRef(ds),
     license: LICENSE,
@@ -219,21 +291,46 @@ function countBy(values: (string | null)[], keys: readonly string[]): Record<str
 }
 
 export function datasetInfo(ds: Dataset = getDataset()) {
+  const elecRetailers = ds.retailers.filter((r) => r.has_electricity);
+  const gasRetailers = ds.retailers.filter((r) => r.has_gas);
+  const gasOnlyRetailers = ds.retailers.filter((r) => !r.has_electricity && r.has_gas);
+  const dualRetailers = ds.retailers.filter((r) => r.has_electricity && r.has_gas);
+  const elecTariffsByType = countBy(
+    ds.tariffs.map((t) => t.pricing_type),
+    PRICING_TYPES,
+  );
+  const gasTariffsByType = countBy(
+    ds.gasTariffs.map((t) => t.pricing_type),
+    GAS_PRICING_TYPES,
+  );
   return {
     retailers: ds.retailers.length,
+    electricity_retailers: elecRetailers.length,
+    gas_retailers: gasRetailers.length,
+    gas_only_retailers: gasOnlyRetailers.length,
+    dual_retailers: dualRetailers.length,
     by_status: countBy(
-      ds.retailers.map((r) => r.status),
+      elecRetailers.map((r) => r.status),
       RETAILER_STATUS,
     ),
     by_sells_to_households: countBy(
-      ds.retailers.map((r) => r.sells_to_households),
+      elecRetailers.map((r) => r.sells_to_households),
+      SELLS_TO_HOUSEHOLDS,
+    ),
+    gas_by_status: countBy(
+      gasRetailers.map((r) => r.gas_status),
+      RETAILER_STATUS,
+    ),
+    gas_by_sells_to_households: countBy(
+      gasRetailers.map((r) => r.gas_sells_to_households),
       SELLS_TO_HOUSEHOLDS,
     ),
     tariffs: ds.tariffs.length,
-    tariffs_by_pricing_type: countBy(
-      ds.tariffs.map((t) => t.pricing_type),
-      PRICING_TYPES,
-    ),
+    tariffs_by_pricing_type: elecTariffsByType,
+    electricity_tariffs: ds.tariffs.length,
+    electricity_tariffs_by_pricing_type: elecTariffsByType,
+    gas_tariffs: ds.gasTariffs.length,
+    gas_tariffs_by_pricing_type: gasTariffsByType,
     ...datasetRef(ds),
     source_url: ds.data_commit_url ?? DATA_REPO_URL,
     data_repo_url: DATA_REPO_URL,
@@ -331,12 +428,14 @@ export const getTariffInput = {
     .string()
     .trim()
     .min(1)
-    .describe("Retailer id (slug), as returned by search_tariffs or get_retailer."),
+    .describe("Retailer id (slug), as returned by search_electricity_tariffs or get_retailer."),
   tariff_id: z
     .string()
     .trim()
     .min(1)
-    .describe("Tariff id (slug), as returned by search_tariffs or in get_retailer tariffs."),
+    .describe(
+      "Tariff id (slug), as returned by search_electricity_tariffs or in get_retailer electricity_tariffs.",
+    ),
 };
 
 function tariffSummary(t: IndexedTariff) {
@@ -345,6 +444,9 @@ function tariffSummary(t: IndexedTariff) {
     name: t.record.name ?? null,
     brand: t.brand,
     pricing_type: t.pricing_type,
+    status: t.status,
+    source_url: t.source_url,
+    checked_at: t.record.checked_at ?? null,
   };
 }
 
@@ -444,7 +546,7 @@ export function getTariff(
       found: false as const,
       retailer_id: retailerId,
       tariff_id: tariffId,
-      message: `No tariff '${tariffId}' for retailer '${retailerId}'. Use search_tariffs to find tariff ids.`,
+      message: `No electricity tariff '${tariffId}' for retailer '${retailerId}'. Use search_electricity_tariffs to find tariff ids.`,
       ...datasetRef(ds),
     };
   }
@@ -704,5 +806,369 @@ export function estimateAnnualCost(args: EstimateAnnualCostArgs, ds: Dataset = g
     license_url: LICENSE_URL,
     disclaimer:
       "Estimates are indicative and exclude promotions and discounts. Always check the current price with the retailer before signing a contract.",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Gas tariff tools
+// ---------------------------------------------------------------------------
+
+export const searchGasTariffsInput = {
+  retailer_id: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "Only gas tariffs of this retailer. Retailer id (slug), as returned by search_retailers.",
+    ),
+  brand: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe("Only gas tariffs sold under this commercial brand, case- and accent-insensitive."),
+  toll: z
+    .enum(GAS_TOLLS)
+    .optional()
+    .describe(
+      "Only gas tariffs that publish a non-null band for this domestic toll: 'rl1' (<= 5,000 kWh/yr), 'rl2' (5,001-15,000 kWh/yr) or 'rl3' (15,001-50,000 kWh/yr).",
+    ),
+  pricing_type: z
+    .enum(GAS_PRICING_TYPES)
+    .optional()
+    .describe(
+      "Filter by pricing type: 'regulated_tur' (quarterly BOE regulated tariff), 'fixed', 'indexed' (e.g. MIBGAS + margin) or 'flat_fee'.",
+    ),
+  status: z
+    .enum(TARIFF_STATUS)
+    .optional()
+    .describe("Filter by tariff status: 'active', 'discontinued' or 'unknown'. Omit for all."),
+  permanence: z
+    .boolean()
+    .optional()
+    .describe(
+      "Filter by lock-in (permanencia): true for tariffs with permanence, false for tariffs explicitly without permanence. Unknown permanence matches neither.",
+    ),
+  limit: z
+    .int()
+    .min(1)
+    .max(MAX_LIMIT)
+    .optional()
+    .describe(`Maximum number of results to return (1-${MAX_LIMIT}). Default ${DEFAULT_LIMIT}.`),
+  offset: z
+    .int()
+    .min(0)
+    .optional()
+    .describe("Number of matching results to skip, for paging. Default 0."),
+};
+
+export type SearchGasTariffsArgs = {
+  retailer_id?: string | undefined;
+  brand?: string | undefined;
+  toll?: GasToll | undefined;
+  pricing_type?: (typeof GAS_PRICING_TYPES)[number] | undefined;
+  status?: (typeof TARIFF_STATUS)[number] | undefined;
+  permanence?: boolean | undefined;
+  limit?: number | undefined;
+  offset?: number | undefined;
+};
+
+export function searchGasTariffs(args: SearchGasTariffsArgs, ds: Dataset = getDataset()) {
+  const limit = args.limit ?? DEFAULT_LIMIT;
+  const offset = args.offset ?? 0;
+  const retailerId = args.retailer_id?.trim().toLowerCase();
+  const brandKey = args.brand === undefined ? undefined : normaliseText(args.brand);
+  const matches = ds.gasTariffs.filter((t) => {
+    if (retailerId !== undefined && t.retailer_id.toLowerCase() !== retailerId) return false;
+    if (brandKey !== undefined && t.brandKey !== brandKey) return false;
+    if (args.toll !== undefined && !hasGasToll(t.record, args.toll)) return false;
+    if (args.pricing_type !== undefined && t.pricing_type !== args.pricing_type) return false;
+    if (args.status !== undefined && t.status !== args.status) return false;
+    if (args.permanence !== undefined && permanenceOf(t.record).permanence !== args.permanence) {
+      return false;
+    }
+    return true;
+  });
+  const page = matches.slice(offset, offset + limit);
+  return {
+    filters: {
+      retailer_id: args.retailer_id ?? null,
+      brand: args.brand ?? null,
+      toll: args.toll ?? null,
+      pricing_type: args.pricing_type ?? null,
+      status: args.status ?? null,
+      permanence: args.permanence ?? null,
+    },
+    total_matches: matches.length,
+    offset,
+    limit,
+    results: page.map((t) => {
+      const lock = permanenceOf(t.record);
+      return {
+        retailer_id: t.retailer_id,
+        tariff_id: t.tariff_id,
+        name: t.record.name ?? null,
+        brand: t.brand,
+        pricing_type: t.pricing_type,
+        status: t.status,
+        unusual: t.unusual,
+        effective_from:
+          typeof t.record.effective_from === "string" ? t.record.effective_from : null,
+        effective_until:
+          typeof t.record.effective_until === "string" ? t.record.effective_until : null,
+        tolls: normalizedGasTolls(t.record),
+        prices_include_taxes:
+          typeof t.record.taxes === "object" && t.record.taxes !== null
+            ? ((t.record.taxes as Record<string, unknown>).prices_include_taxes ?? null)
+            : null,
+        fees: gasFeesSummary(t.record),
+        permanence: lock.permanence,
+        permanence_months: lock.permanence_months,
+        service_area: serviceAreaOf(ds.byId.get(t.retailer_id)?.record),
+        url: t.record.url ?? null,
+        source_url: t.source_url,
+        checked_at: t.record.checked_at ?? null,
+      };
+    }),
+    ...datasetRef(ds),
+    license: LICENSE,
+    license_url: LICENSE_URL,
+    disclaimer: DISCLAIMER,
+  };
+}
+
+export const getGasTariffInput = {
+  retailer_id: z
+    .string()
+    .trim()
+    .min(1)
+    .describe("Retailer id (slug), as returned by search_gas_tariffs or get_retailer."),
+  tariff_id: z
+    .string()
+    .trim()
+    .min(1)
+    .describe(
+      "Gas tariff id (slug), as returned by search_gas_tariffs or in get_retailer gas_tariffs.",
+    ),
+};
+
+export function getGasTariff(
+  args: { retailer_id: string; tariff_id: string },
+  ds: Dataset = getDataset(),
+) {
+  const retailerId = args.retailer_id.trim();
+  const tariffId = args.tariff_id.trim();
+  const list = ds.gasTariffsByRetailer.get(retailerId) ?? [];
+  const found =
+    list.find((t) => t.tariff_id === tariffId) ??
+    list.find((t) => t.tariff_id.toLowerCase() === tariffId.toLowerCase());
+  if (!found) {
+    return {
+      found: false as const,
+      retailer_id: retailerId,
+      tariff_id: tariffId,
+      message: `No gas tariff '${tariffId}' for retailer '${retailerId}'. Use search_gas_tariffs to find tariff ids.`,
+      ...datasetRef(ds),
+    };
+  }
+  const retailer = ds.byId.get(found.retailer_id);
+  const brandDetails =
+    found.brand !== null && retailer !== undefined ? findBrand(retailer.record, found.brand) : null;
+  return {
+    found: true as const,
+    tariff: found.record,
+    brand_details: brandDetails,
+    source_url: found.source_url,
+    evidence: found.record.evidence ?? null,
+    checked_at: found.record.checked_at ?? null,
+    ...datasetRef(ds),
+    license: LICENSE,
+    license_url: LICENSE_URL,
+    disclaimer: DISCLAIMER,
+  };
+}
+
+export const estimateAnnualGasCostInput = {
+  annual_kwh: z
+    .number()
+    .positive()
+    .describe(
+      "Annual natural gas consumption in kWh (positive number). Domestic toll bands RL.1-RL.3 cover up to 50,000 kWh/yr.",
+    ),
+  toll: z
+    .enum(GAS_TOLLS)
+    .optional()
+    .describe(
+      "Domestic gas toll band: 'rl1' (<= 5,000 kWh/yr), 'rl2' (5,001-15,000 kWh/yr) or 'rl3' (15,001-50,000 kWh/yr). Auto-selected from annual_kwh when omitted.",
+    ),
+  include_taxes: z
+    .boolean()
+    .optional()
+    .describe(
+      "true to add the domestic hydrocarbon tax (IEH, 0.00234 EUR/kWh volumetric) and 21 % VAT on (fixed + variable + mandatory fees + IEH); false for ex-tax totals. Default false.",
+    ),
+  territory: z
+    .enum(GAS_TERRITORIES)
+    .optional()
+    .describe(
+      "Tax territory for piped natural gas in Spain: 'peninsula_balears' (default and only piped natural gas territory).",
+    ),
+  retailer_id: z.string().trim().min(1).optional().describe("Only gas tariffs of this retailer."),
+  brand: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe("Only gas tariffs sold under this commercial brand, case- and accent-insensitive."),
+  pricing_type: z
+    .enum(GAS_ESTIMATE_PRICING_TYPES)
+    .optional()
+    .describe("Only gas tariffs of this pricing type: 'regulated_tur' or 'fixed'."),
+  permanence: z
+    .boolean()
+    .optional()
+    .describe(
+      "true for tariffs with permanence, false for tariffs explicitly without permanence. Unknown permanence matches neither.",
+    ),
+  limit: z
+    .int()
+    .min(1)
+    .max(MAX_LIMIT)
+    .optional()
+    .describe(`Maximum number of results to return (1-${MAX_LIMIT}). Default ${DEFAULT_LIMIT}.`),
+  offset: z
+    .int()
+    .min(0)
+    .optional()
+    .describe("Number of ranked results to skip, for paging. Default 0."),
+};
+
+export type EstimateAnnualGasCostArgs = {
+  annual_kwh: number;
+  toll?: GasToll | undefined;
+  include_taxes?: boolean | undefined;
+  territory?: GasTerritory | undefined;
+  retailer_id?: string | undefined;
+  brand?: string | undefined;
+  pricing_type?: (typeof GAS_ESTIMATE_PRICING_TYPES)[number] | undefined;
+  permanence?: boolean | undefined;
+  limit?: number | undefined;
+  offset?: number | undefined;
+};
+
+export const GAS_ESTIMATE_ASSUMPTIONS = [
+  "Annual cost for one year of 365 days (12 months), using the stored ex-tax prices for the selected RL.1/RL.2/RL.3 toll band.",
+  "Tax treatment: tariffs whose published tax treatment is unknown (taxes.prices_include_taxes null, or taxes.includes_vat or taxes.includes_hydrocarbon_tax null without taxes.derived true) are excluded with reason unknown_tax_treatment, both with and without taxes, because their stored ex_tax prices cannot be assumed to be ex-tax.",
+  "Toll band auto-selection when toll is omitted: rl1 for <= 5,000 kWh/yr, rl2 for 5,001-15,000 kWh/yr, rl3 for 15,001-50,000 kWh/yr.",
+  "Fixed term annualization: eur_day x 365, eur_month x 12, eur_year x 1. Tariffs with unknown or null fixed_term_unit are excluded.",
+  "Mandatory fees (optional=false, stored ex-tax): annualized by unit (eur_month x 12, eur_day x 365, eur_year x 1, eur_kwh x annual_kwh). Tariffs with unknown mandatory fees are excluded.",
+  "Taxes, when include_taxes is true (Peninsula and Balearic Islands): domestic hydrocarbon tax (IEH) = annual_kwh x 0.00234 EUR/kWh, then 21 % VAT on (fixed + variable + mandatory fees + IEH).",
+  "When include_taxes is true, mandatory fees with tax_regime 'vat_only' or 'ieh_and_vat' are included; fees with unknown or null tax_regime are excluded (unknown_mandatory_fees_tax_regime).",
+  "Excludes promotions, introductory offers (intro_offer), dual-fuel discounts (extras), and regulated meter rental when not listed in fees[].",
+  "Excluded from the ranking: indexed and flat-fee tariffs, unusual tariffs, discontinued tariffs, tariffs without the requested toll band, and tariffs with missing ex-tax prices or required fields.",
+  "No missing value is invented.",
+];
+
+export function estimateAnnualGasCost(args: EstimateAnnualGasCostArgs, ds: Dataset = getDataset()) {
+  const fail = (message: string) => ({
+    error: true as const,
+    message,
+    ...datasetRef(ds),
+  });
+
+  if (!Number.isFinite(args.annual_kwh) || args.annual_kwh <= 0) {
+    return fail("annual_kwh must be a positive number.");
+  }
+  const toll = args.toll ?? selectGasToll(args.annual_kwh);
+  if (toll === null) {
+    return fail(
+      "annual_kwh exceeds 50,000 kWh/yr, which is outside domestic toll bands RL.1-RL.3. Pass an explicit toll ('rl1', 'rl2' or 'rl3') if you still want to evaluate a domestic band.",
+    );
+  }
+
+  const territory: GasTerritory = args.territory ?? "peninsula_balears";
+  const includeTaxes = args.include_taxes ?? false;
+  const input: GasEstimateInput = {
+    annual_kwh: args.annual_kwh,
+    toll,
+    include_taxes: includeTaxes,
+    territory,
+  };
+
+  const retailerId = args.retailer_id?.trim().toLowerCase();
+  const brandKey = args.brand === undefined ? undefined : normaliseText(args.brand);
+  const candidates = ds.gasTariffs.filter((t) => {
+    if (retailerId !== undefined && t.retailer_id.toLowerCase() !== retailerId) return false;
+    if (brandKey !== undefined && t.brandKey !== brandKey) return false;
+    if (args.pricing_type !== undefined && t.pricing_type !== args.pricing_type) return false;
+    if (args.permanence !== undefined && permanenceOf(t.record).permanence !== args.permanence) {
+      return false;
+    }
+    return true;
+  });
+
+  const results: GasEstimateResult[] = [];
+  const excludedByReason: Record<string, number> = {};
+  for (const reason of GAS_EXCLUSION_REASONS) excludedByReason[reason] = 0;
+  const excludedSample: { retailer_id: string; tariff_id: string; reason: GasExclusionReason }[] =
+    [];
+  for (const t of candidates) {
+    const outcome = evaluateGasTariff(t, input);
+    if (outcome.ok) {
+      results.push(outcome.result);
+    } else {
+      excludedByReason[outcome.reason] = (excludedByReason[outcome.reason] ?? 0) + 1;
+      if (excludedSample.length < 10) {
+        excludedSample.push({
+          retailer_id: t.retailer_id,
+          tariff_id: t.tariff_id,
+          reason: outcome.reason,
+        });
+      }
+    }
+  }
+  results.sort(compareGasResults);
+  const limit = args.limit ?? DEFAULT_LIMIT;
+  const offset = args.offset ?? 0;
+  const excludedCount = candidates.length - results.length;
+  const rates = getGasTaxRates("peninsula_balearics");
+
+  return {
+    error: false as const,
+    inputs: {
+      annual_kwh: args.annual_kwh,
+      toll,
+      toll_auto_selected: args.toll === undefined,
+      include_taxes: includeTaxes,
+      territory,
+    },
+    taxes: {
+      applied: includeTaxes,
+      territory,
+      rates_version: GAS_TAX_RATES_VERSION,
+      hydrocarbon_tax_eur_kwh: rates?.hydrocarbon_tax_eur_kwh ?? null,
+      vat_rate: rates?.vat ?? null,
+      note: "Piped natural gas in Spain (Peninsula and Balearic Islands): domestic IEH 0.00234 EUR/kWh volumetric on consumption, plus 21 % VAT on (fixed + variable + mandatory fees + IEH).",
+    },
+    filters: {
+      retailer_id: args.retailer_id ?? null,
+      brand: args.brand ?? null,
+      pricing_type: args.pricing_type ?? null,
+      permanence: args.permanence ?? null,
+    },
+    candidates: candidates.length,
+    comparable_count: results.length,
+    excluded_count: excludedCount,
+    excluded_by_reason: excludedByReason,
+    excluded_sample: excludedSample,
+    offset,
+    limit,
+    results: results.slice(offset, offset + limit),
+    assumptions: GAS_ESTIMATE_ASSUMPTIONS,
+    ...datasetRef(ds),
+    license: LICENSE,
+    license_url: LICENSE_URL,
+    disclaimer: DISCLAIMER,
   };
 }

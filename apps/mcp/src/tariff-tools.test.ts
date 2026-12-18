@@ -63,7 +63,7 @@ const fixture = buildDataset(
   ]),
 );
 
-describe("search_tariffs", () => {
+describe("search_electricity_tariffs", () => {
   it("lists tariffs sorted by retailer_id then tariff_id with compact items", () => {
     const res = searchTariffs({}, fixture);
     expect(res.total_matches).toBe(5);
@@ -127,7 +127,7 @@ describe("search_tariffs", () => {
   });
 });
 
-describe("get_tariff", () => {
+describe("get_electricity_tariff", () => {
   it("returns the full record with evidence, checked_at and the source URL", () => {
     const res = getTariff({ retailer_id: "alpha", tariff_id: "tou" }, fixture);
     expect(res.found).toBe(true);
@@ -154,16 +154,36 @@ describe("get_retailer tariffs", () => {
     const res = getRetailer({ id: "alpha" }, fixture);
     expect(res.found).toBe(true);
     if (!res.found) return;
-    expect(res.tariffs).toEqual([
-      { tariff_id: "basic", name: "basic", brand: null, pricing_type: "fixed" },
-      { tariff_id: "tou", name: "tou", brand: null, pricing_type: "time_of_use" },
-      { tariff_id: "unpublished", name: null, brand: null, pricing_type: null },
+    expect(
+      res.electricity_tariffs.map(({ tariff_id, name, brand, pricing_type, status }) => ({
+        tariff_id,
+        name,
+        brand,
+        pricing_type,
+        status,
+      })),
+    ).toEqual([
+      { tariff_id: "basic", name: "basic", brand: null, pricing_type: "fixed", status: "active" },
+      {
+        tariff_id: "tou",
+        name: "tou",
+        brand: null,
+        pricing_type: "time_of_use",
+        status: "active",
+      },
+      {
+        tariff_id: "unpublished",
+        name: null,
+        brand: null,
+        pricing_type: null,
+        status: "unknown",
+      },
     ]);
   });
 
   it("returns an empty list for a retailer without tariffs", () => {
     const res = getRetailer({ id: "gamma" }, fixture);
-    expect(res.found && res.tariffs).toEqual([]);
+    expect(res.found && res.electricity_tariffs).toEqual([]);
   });
 });
 
@@ -195,7 +215,7 @@ describe("dataset_info tariffs", () => {
   });
 });
 
-describe("search_tariffs polish", () => {
+describe("search_electricity_tariffs polish", () => {
   const ds = buildDataset({
     source: { repo: "ModoValle/data", ref: "main", commit: COMMIT, commit_date: null },
     retailers: [
@@ -337,7 +357,7 @@ describe("search_tariffs polish", () => {
   });
 });
 
-describe("search_tariffs service area on migrated retailers", () => {
+describe("search_electricity_tariffs service area on migrated retailers", () => {
   const ds = buildDataset({
     source: { repo: "ModoValle/data", ref: "main", commit: COMMIT, commit_date: null },
     retailers: [
