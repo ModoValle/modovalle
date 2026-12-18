@@ -257,4 +257,22 @@ describe("service area", () => {
     });
     expect(serviceAreaOf(undefined)).toEqual({ service_area: null, scope: null });
   });
+
+  it("reads scope from the electricity block of migrated retailers", () => {
+    expect(
+      serviceAreaOf({
+        service_area: null,
+        electricity: { status: "active", scope: ["N"] },
+        gas: null,
+      }),
+    ).toEqual({ service_area: null, scope: ["N"] });
+    expect(
+      serviceAreaOf({ service_area: ["Canarias"], electricity: { scope: ["GC"] }, gas: null }),
+    ).toEqual({ service_area: ["Canarias"], scope: ["GC"] });
+    // A gas-only retailer has no electricity scope, even if a root scope exists.
+    expect(serviceAreaOf({ electricity: null, gas: { status: "active" }, scope: ["P"] })).toEqual({
+      service_area: null,
+      scope: null,
+    });
+  });
 });

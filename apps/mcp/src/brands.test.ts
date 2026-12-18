@@ -9,9 +9,9 @@ const brands = [
   {
     name: "Alfa Energía",
     website: "https://alfa.example/",
-    prices_url: "https://alfa.example/tarifas",
+    electricity_prices_url: "https://alfa.example/tarifas",
   },
-  { name: "Chippío", website: "https://chippio.example/", prices_url: null },
+  { name: "Chippío", website: "https://chippio.example/", electricity_prices_url: null },
 ];
 
 function tariff(retailerId: string, tariffId: string, brand?: string | null) {
@@ -34,9 +34,18 @@ const bundle: DataBundle = {
   retailers: [
     {
       file: "alfa.json",
-      record: { id: "alfa", name: "ALFA COMERCIALIZADORA SL", status: "active", brands },
+      record: {
+        id: "alfa",
+        name: "ALFA COMERCIALIZADORA SL",
+        electricity: { status: "active" },
+        gas: null,
+        brands,
+      },
     },
-    { file: "beta.json", record: { id: "beta", name: "BETA ENERGY SL", status: "active" } },
+    {
+      file: "beta.json",
+      record: { id: "beta", name: "BETA ENERGY SL", electricity: { status: "active" }, gas: null },
+    },
   ],
   tariffs: [
     tariff("alfa", "chippio-plan", "Chippío"),

@@ -20,8 +20,8 @@ function bundle(
   return {
     source: { repo: "ModoValle/data", ref: "main", commit, commit_date: "2026-12-16T14:33:28Z" },
     retailers: [
-      { file: "a.json", record: { status: "active" } },
-      { file: "b.json", record: { status: "deregistered" } },
+      { file: "a.json", record: { electricity: { status: "active" }, gas: null } },
+      { file: "b.json", record: { electricity: { status: "deregistered" }, gas: null } },
     ],
     ...(schemas === undefined ? {} : { schemas }),
   };

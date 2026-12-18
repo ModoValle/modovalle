@@ -12,6 +12,7 @@ import {
   hasExTaxPrices,
   mandatoryFees,
   permanenceOf,
+  electricityScopeOf,
   powerPricesEurKwDayExTax,
 } from "./normalize.js";
 import { normaliseText } from "./dataset.js";
@@ -219,7 +220,7 @@ export function territoryCoverage(retailer: Rec | undefined, territory: Territor
   const fromArea = serviceAreaCoverage(retailer.service_area, territory);
   if (fromArea !== null) return fromArea;
   if (Array.isArray(retailer.service_area) && retailer.service_area.length > 0) return "unclear";
-  return scopeCoverage(retailer.scope, territory);
+  return scopeCoverage(electricityScopeOf(retailer), territory);
 }
 
 interface SurplusOutcome {

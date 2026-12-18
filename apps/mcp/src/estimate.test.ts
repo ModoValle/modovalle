@@ -81,7 +81,7 @@ function like(fields: Record<string, unknown> = {}, meta: Partial<TariffLike> = 
   };
 }
 
-const peninsula = { service_area: null, scope: ["P", "SB"] };
+const peninsula = { service_area: null, electricity: { scope: ["P", "SB"] }, gas: null };
 
 function run(
   fields: Record<string, unknown> = {},
@@ -192,7 +192,11 @@ describe("annual cost math", () => {
 
   it("applies IEE and IGIC 0 % in canarias up to 10 kW", () => {
     const b = ok(
-      run({}, { include_taxes: true, territory: "canarias" }, { scope: ["GC"] }),
+      run(
+        {},
+        { include_taxes: true, territory: "canarias" },
+        { electricity: { scope: ["GC"] }, gas: null },
+      ),
     ).breakdown;
     expect(b.indirect_tax_eur).toBe(0);
     expect(b.total_annual_eur).toBe(Math.round(776.85 * 1.0511269632 * 100) / 100);
@@ -200,7 +204,11 @@ describe("annual cost math", () => {
 
   it("applies IEE and IPSI 1 % in ceuta_melilla", () => {
     const b = ok(
-      run({}, { include_taxes: true, territory: "ceuta_melilla" }, { scope: ["N"] }),
+      run(
+        {},
+        { include_taxes: true, territory: "ceuta_melilla" },
+        { electricity: { scope: ["N"] }, gas: null },
+      ),
     ).breakdown;
     const iee = 776.85 * 0.0511269632;
     expect(b.indirect_tax_eur).toBe(Math.round((776.85 + iee) * 0.01 * 100) / 100);
@@ -211,7 +219,7 @@ describe("annual cost math", () => {
       run(
         {},
         { include_taxes: true, territory: "canarias", power_p1_kw: 11, power_p2_kw: 11 },
-        { scope: ["TG"] },
+        { electricity: { scope: ["TG"] }, gas: null },
       ),
     ).breakdown;
     expect(b.iee_eur).toBeNull();
@@ -376,38 +384,96 @@ describe("exclusion guardrails", () => {
 
   it("excludes tariffs outside the requested territory", () => {
     expect(reason(run({}, { territory: "canarias" }))).toBe("outside_territory");
-    expect(reason(run({}, { territory: "canarias" }, { scope: ["N"] }))).toBe("comparable");
     expect(
-      reason(run({}, { territory: "canarias" }, { service_area: ["Canarias"], scope: ["GC"] })),
+      reason(run({}, { territory: "canarias" }, { electricity: { scope: ["N"] }, gas: null })),
     ).toBe("comparable");
     expect(
       reason(
-        run({}, { territory: "peninsula_balears" }, { service_area: ["Canarias"], scope: ["GC"] }),
+        run(
+          {},
+          { territory: "canarias" },
+          { service_area: ["Canarias"], electricity: { scope: ["GC"] }, gas: null },
+        ),
+      ),
+    ).toBe("comparable");
+    expect(
+      reason(
+        run(
+          {},
+          { territory: "peninsula_balears" },
+          { service_area: ["Canarias"], electricity: { scope: ["GC"] }, gas: null },
+        ),
       ),
     ).toBe("outside_territory");
   });
 
+  it("excludes peninsular-only retailers for canarias when scope is in the electricity block", () => {
+    const peninsular = { service_area: null, electricity: { scope: ["P", "SB"] }, gas: null };
+    expect(reason(run({}, { territory: "canarias" }, peninsular))).toBe("outside_territory");
+    expect(reason(run({}, { territory: "peninsula_balears" }, peninsular))).toBe("comparable");
+    expect(
+      reason(
+        run(
+          {},
+          { territory: "canarias" },
+          { service_area: null, electricity: { scope: ["N"] }, gas: null },
+        ),
+      ),
+    ).toBe("comparable");
+    // A gas-only retailer (electricity: null) has no electricity scope.
+    expect(territoryCoverage({ electricity: null, gas: { status: "active" } }, "canarias")).toBe(
+      "unclear",
+    );
+  });
+
   it("warns instead of excluding when territory coverage is unclear", () => {
-    const r = ok(run({}, { territory: "canarias" }, { scope: ["V"] }));
+    const r = ok(run({}, { territory: "canarias" }, { electricity: { scope: ["V"] }, gas: null }));
     expect(r.warnings.some((w) => w.includes("could not be determined"))).toBe(true);
   });
 });
 
 describe("territory coverage", () => {
   it("reads census scope codes", () => {
-    expect(territoryCoverage({ scope: ["P"] }, "canarias")).toBe("no");
-    expect(territoryCoverage({ scope: ["P"] }, "peninsula_balears")).toBe("yes");
-    expect(territoryCoverage({ scope: ["SB"] }, "peninsula_balears")).toBe("yes");
-    expect(territoryCoverage({ scope: ["P", "ML"] }, "ceuta_melilla")).toBe("yes");
-    expect(territoryCoverage({ scope: ["P", "SB"] }, "ceuta_melilla")).toBe("no");
-    expect(territoryCoverage({ scope: ["N"] }, "ceuta_melilla")).toBe("yes");
+    expect(territoryCoverage({ electricity: { scope: ["P"] }, gas: null }, "canarias")).toBe("no");
+    expect(
+      territoryCoverage({ electricity: { scope: ["P"] }, gas: null }, "peninsula_balears"),
+    ).toBe("yes");
+    expect(
+      territoryCoverage({ electricity: { scope: ["SB"] }, gas: null }, "peninsula_balears"),
+    ).toBe("yes");
+    expect(
+      territoryCoverage({ electricity: { scope: ["P", "ML"] }, gas: null }, "ceuta_melilla"),
+    ).toBe("yes");
+    expect(
+      territoryCoverage({ electricity: { scope: ["P", "SB"] }, gas: null }, "ceuta_melilla"),
+    ).toBe("no");
+    expect(territoryCoverage({ electricity: { scope: ["N"] }, gas: null }, "ceuta_melilla")).toBe(
+      "yes",
+    );
     expect(territoryCoverage({}, "canarias")).toBe("unclear");
+  });
+
+  it("reads scope from the electricity block of migrated retailers", () => {
+    expect(territoryCoverage({ electricity: { scope: ["P"] }, gas: null }, "canarias")).toBe("no");
+    expect(
+      territoryCoverage({ electricity: { scope: ["P"] }, gas: null }, "peninsula_balears"),
+    ).toBe("yes");
+    expect(territoryCoverage({ electricity: { scope: ["GC"] }, gas: null }, "canarias")).toBe(
+      "yes",
+    );
+    // Root-level scope is only used when the record has no electricity block.
+    expect(territoryCoverage({ scope: ["P"] }, "canarias")).toBe("no");
+    expect(territoryCoverage({ electricity: null, scope: ["P"] }, "canarias")).toBe("unclear");
   });
 
   it("reads clear service area statements before scope", () => {
     expect(
       territoryCoverage(
-        { service_area: ["todo el territorio nacional excepto Ceuta y Melilla"], scope: ["N"] },
+        {
+          service_area: ["todo el territorio nacional excepto Ceuta y Melilla"],
+          electricity: { scope: ["N"] },
+          gas: null,
+        },
         "ceuta_melilla",
       ),
     ).toBe("no");
@@ -417,13 +483,17 @@ describe("territory coverage", () => {
           service_area: [
             "territorio nacional de España, menos en las Islas Canarias, Ceuta y Melilla",
           ],
-          scope: ["N"],
+          electricity: { scope: ["N"] },
+          gas: null,
         },
         "canarias",
       ),
     ).toBe("no");
     expect(
-      territoryCoverage({ service_area: ["territorio Peninsular"], scope: ["N"] }, "canarias"),
+      territoryCoverage(
+        { service_area: ["territorio Peninsular"], electricity: { scope: ["N"] }, gas: null },
+        "canarias",
+      ),
     ).toBe("no");
     expect(
       territoryCoverage(
@@ -431,9 +501,12 @@ describe("territory coverage", () => {
         "peninsula_balears",
       ),
     ).toBe("yes");
-    expect(territoryCoverage({ service_area: ["somewhere"], scope: ["P"] }, "canarias")).toBe(
-      "unclear",
-    );
+    expect(
+      territoryCoverage(
+        { service_area: ["somewhere"], electricity: { scope: ["P"] }, gas: null },
+        "canarias",
+      ),
+    ).toBe("unclear");
   });
 });
 
@@ -446,8 +519,14 @@ describe("estimate_annual_cost tool", () => {
   const bundle: DataBundle = {
     source: { repo: "ModoValle/data", ref: "main", commit: COMMIT, commit_date: null },
     retailers: [
-      { file: "alpha.json", record: { id: "alpha", name: "alpha", scope: ["P"] } },
-      { file: "beta.json", record: { id: "beta", name: "beta", scope: ["N"] } },
+      {
+        file: "alpha.json",
+        record: { id: "alpha", name: "alpha", electricity: { scope: ["P"] }, gas: null },
+      },
+      {
+        file: "beta.json",
+        record: { id: "beta", name: "beta", electricity: { scope: ["N"] }, gas: null },
+      },
     ],
     tariffs: [
       tariff("alpha", "cheap"),
@@ -488,6 +567,20 @@ describe("estimate_annual_cost tool", () => {
       "alpha/cheap",
       "beta/cheap",
       "alpha/dear",
+    ]);
+  });
+
+  it("excludes peninsular-only retailers for canarias using scope in the electricity block", () => {
+    const res = estimateAnnualCost({ ...args, territory: "canarias" }, ds);
+    if (res.error) throw new Error("unexpected error");
+    // alpha has electricity.scope ["P"], so its cheap and dear tariffs are outside
+    // Canarias; its indexed tariff is excluded as indexed. beta has
+    // electricity.scope ["N"], and its indexed tariff stays excluded as indexed.
+    expect(res.excluded_by_reason.outside_territory).toBe(2);
+    expect(res.comparable_count).toBe(2);
+    expect(res.results.map((r) => r.retailer_id + "/" + r.tariff_id).sort()).toEqual([
+      "beta/cheap",
+      "beta/tou",
     ]);
   });
 
@@ -551,10 +644,22 @@ describe("mandatory fees tax regime", () => {
   it("excludes tariffs with mandatory fees when taxes are applied", () => {
     expect(reason(run(withFee, { include_taxes: true }))).toBe("unknown_mandatory_fees_tax_regime");
     expect(
-      reason(run(withFee, { include_taxes: true, territory: "canarias" }, { scope: ["GC"] })),
+      reason(
+        run(
+          withFee,
+          { include_taxes: true, territory: "canarias" },
+          { electricity: { scope: ["GC"] }, gas: null },
+        ),
+      ),
     ).toBe("unknown_mandatory_fees_tax_regime");
     expect(
-      reason(run(withFee, { include_taxes: true, territory: "ceuta_melilla" }, { scope: ["N"] })),
+      reason(
+        run(
+          withFee,
+          { include_taxes: true, territory: "ceuta_melilla" },
+          { electricity: { scope: ["N"] }, gas: null },
+        ),
+      ),
     ).toBe("unknown_mandatory_fees_tax_regime");
   });
 
@@ -563,7 +668,7 @@ describe("mandatory fees tax regime", () => {
       run(
         withFee,
         { include_taxes: true, territory: "canarias", power_p1_kw: 11, power_p2_kw: 11 },
-        { scope: ["TG"] },
+        { electricity: { scope: ["TG"] }, gas: null },
       ),
     ).breakdown;
     expect(b.mandatory_fees_eur).toBe(69.36);

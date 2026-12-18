@@ -261,8 +261,25 @@ function strArray(value: unknown): string[] | null {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : null;
 }
 
+/**
+ * CNMC electricity census scope codes of a retailer record. They live in the
+ * retailer's electricity block; records without that block fall back to a
+ * root-level scope.
+ */
+export function electricityScopeOf(retailer: Rec): unknown {
+  const block = retailer.electricity;
+  if (typeof block === "object" && block !== null && !Array.isArray(block)) {
+    return (block as Rec).scope;
+  }
+  if ("electricity" in retailer) return undefined;
+  return retailer.scope;
+}
+
 /** Service area of the tariff's retailer. Tariffs have no service area of their own. */
 export function serviceAreaOf(retailer: Rec | null | undefined): ServiceArea {
   if (!retailer) return { service_area: null, scope: null };
-  return { service_area: strArray(retailer.service_area), scope: strArray(retailer.scope) };
+  return {
+    service_area: strArray(retailer.service_area),
+    scope: strArray(electricityScopeOf(retailer)),
+  };
 }
