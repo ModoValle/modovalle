@@ -61,6 +61,8 @@ export interface DataBundle {
   schemas: BundledSchema[];
   /** Electricity tariff files in tariffs/electricity/<retailer_id>/. Empty when the folder is missing. */
   tariffs: BundledTariff[];
+  /** Gas tariff files in tariffs/gas/<retailer_id>/. Empty when the folder is missing. */
+  gas_tariffs: BundledTariff[];
 }
 
 const headers = {
@@ -140,8 +142,11 @@ async function readRetailers(dir: string): Promise<BundledRetailer[]> {
  * Reads every tariffs/electricity/<retailer_id>/<tariff_id>.json file. A missing folder
  * gives an empty list. Files are sorted by path, so the bundle is deterministic.
  */
-export async function readTariffs(dir: string): Promise<BundledTariff[]> {
-  const baseDir = join(dir, "tariffs", "electricity");
+export async function readTariffsFor(
+  dir: string,
+  supply: "electricity" | "gas",
+): Promise<BundledTariff[]> {
+  const baseDir = join(dir, "tariffs", supply);
   let retailerDirs: string[];
   try {
     retailerDirs = (await readdir(baseDir, { withFileTypes: true }))
@@ -158,7 +163,7 @@ export async function readTariffs(dir: string): Promise<BundledTariff[]> {
       .filter((f) => f.endsWith(".json") && !f.startsWith("."))
       .sort();
     for (const name of files) {
-      const file = `electricity/${retailerDir}/${name}`;
+      const file = `${supply}/${retailerDir}/${name}`;
       const parsed: unknown = JSON.parse(await readFile(join(baseDir, retailerDir, name), "utf8"));
       if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
         throw new Error(`tariffs/${file} is not a JSON object`);
@@ -167,6 +172,14 @@ export async function readTariffs(dir: string): Promise<BundledTariff[]> {
     }
   }
   return tariffs;
+}
+
+async function readTariffs(dir: string): Promise<BundledTariff[]> {
+  return readTariffsFor(dir, "electricity");
+}
+
+async function readGasTariffs(dir: string): Promise<BundledTariff[]> {
+  return readTariffsFor(dir, "gas");
 }
 
 /** Lists the JSON Schema files in schemas/. A missing folder gives an empty list. */
@@ -201,6 +214,7 @@ interface DownloadedData {
   retailers: BundledRetailer[];
   schemas: BundledSchema[];
   tariffs: BundledTariff[];
+  gas_tariffs: BundledTariff[];
 }
 
 async function downloadAtCommit(commit: string): Promise<DownloadedData> {
@@ -220,6 +234,7 @@ async function downloadAtCommit(commit: string): Promise<DownloadedData> {
       retailers: await readRetailers(rootDir),
       schemas: await readSchemas(rootDir),
       tariffs: await readTariffs(rootDir),
+      gas_tariffs: await readGasTariffs(rootDir),
     };
   } finally {
     await rm(tmp, { recursive: true, force: true });
@@ -249,6 +264,7 @@ export async function createBundle(): Promise<DataBundle> {
       retailers: await readRetailers(dir),
       schemas: await readSchemas(dir),
       tariffs: await readTariffs(dir),
+      gas_tariffs: await readGasTariffs(dir),
     };
   }
   const ref = dataRefFromEnv();
@@ -256,15 +272,16 @@ export async function createBundle(): Promise<DataBundle> {
   if (/^[0-9a-f]{40}$/.test(ref) && ref !== commit) {
     throw new Error(`Requested data commit ${ref} but GitHub returned ${commit}`);
   }
-  const { retailers, schemas, tariffs } = await downloadAtCommit(commit);
+  const { retailers, schemas, tariffs, gas_tariffs } = await downloadAtCommit(commit);
   console.log(
-    `[modovalle] data: bundled ${retailers.length} retailer file(s), ${schemas.length} schema file(s) and ${tariffs.length} tariff file(s) from ${DATA_REPO}@${ref} ${commit} (${commit_date})`,
+    `[modovalle] data: bundled ${retailers.length} retailer file(s), ${schemas.length} schema file(s), ${tariffs.length} electricity tariff file(s) and ${gas_tariffs.length} gas tariff file(s) from ${DATA_REPO}@${ref} ${commit} (${commit_date})`,
   );
   return {
     source: { repo: DATA_REPO, ref: DATA_REF, commit, commit_date },
     retailers,
     schemas,
     tariffs,
+    gas_tariffs,
   };
 }
 

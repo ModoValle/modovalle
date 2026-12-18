@@ -24,8 +24,10 @@ export interface DataBundle {
     commit_date: string | null;
   };
   retailers: { file: string; record: RetailerRecord }[];
-  /** Tariff files. Missing in bundles written before tariffs were bundled. */
+  /** Electricity tariff files. Missing in bundles written before tariffs were bundled. */
   tariffs?: { file: string; record: TariffRecord }[];
+  /** Gas tariff files. Missing in bundles written before gas tariffs were bundled. */
+  gas_tariffs?: { file: string; record: TariffRecord }[];
 }
 
 export interface IndexedRetailer {
@@ -36,8 +38,12 @@ export interface IndexedRetailer {
   /** Evidence URLs recorded in the file, de-duplicated, in file order. */
   evidence_urls: string[];
   checked_at: string | null;
+  has_electricity: boolean;
+  has_gas: boolean;
   status: string | null;
   sells_to_households: string | null;
+  gas_status: string | null;
+  gas_sells_to_households: string | null;
   /** Normalised name, id and tax id used for matching. */
   nameKey: string;
   idKey: string;
@@ -64,10 +70,14 @@ export interface IndexedTariff {
 export interface Dataset {
   retailers: IndexedRetailer[];
   byId: Map<string, IndexedRetailer>;
-  /** All bundled tariffs, sorted by retailer_id then tariff_id. */
+  /** All bundled electricity tariffs, sorted by retailer_id then tariff_id. */
   tariffs: IndexedTariff[];
-  /** Tariffs of each retailer, keyed by retailer id. */
+  /** Electricity tariffs of each retailer, keyed by retailer id. */
   tariffsByRetailer: Map<string, IndexedTariff[]>;
+  /** All bundled gas tariffs, sorted by retailer_id then tariff_id. */
+  gasTariffs: IndexedTariff[];
+  /** Gas tariffs of each retailer, keyed by retailer id. */
+  gasTariffsByRetailer: Map<string, IndexedTariff[]>;
   data_commit: string | null;
   data_date: string | null;
   data_commit_url: string | null;
@@ -155,14 +165,19 @@ export function buildDataset(bundle: DataBundle): Dataset {
     const name = str(record.name) ?? id;
     const tax = str(record.tax_id);
     const elec = energyBlock(record, "electricity");
+    const gas = energyBlock(record, "gas");
     return {
       id,
       record,
       source_url: `https://github.com/${bundle.source.repo}/blob/${ref}/retailers/${file}`,
       evidence_urls: collectEvidenceUrls(record),
       checked_at: str(record.checked_at),
+      has_electricity: elec !== null,
+      has_gas: gas !== null,
       status: str(elec?.status),
       sells_to_households: str(elec?.sells_to_households),
+      gas_status: str(gas?.status),
+      gas_sells_to_households: str(gas?.sells_to_households),
       nameKey: normaliseText(name),
       idKey: normaliseText(id),
       taxKey: tax === null ? null : normaliseTaxId(tax),
@@ -170,38 +185,45 @@ export function buildDataset(bundle: DataBundle): Dataset {
     };
   });
   retailers.sort((a, b) => a.nameKey.localeCompare(b.nameKey, "en") || a.id.localeCompare(b.id));
-  const tariffs = (bundle.tariffs ?? []).map(({ file, record }): IndexedTariff => {
-    const parts = file.split("/");
-    const name = parts[parts.length - 1] ?? "";
-    const dir = parts[parts.length - 2] ?? "";
-    return {
-      retailer_id: str(record.retailer_id) ?? dir,
-      tariff_id: str(record.tariff_id) ?? name.replace(/\.json$/, ""),
-      record,
-      source_url: `https://github.com/${bundle.source.repo}/blob/${ref}/tariffs/${file}`,
-      pricing_type: str(record.pricing_type),
-      status: str(record.status),
-      unusual: typeof record.unusual === "boolean" ? record.unusual : null,
-      brand: str(record.brand),
-      brandKey: str(record.brand) === null ? null : normaliseText(str(record.brand) as string),
-    };
-  });
-  tariffs.sort(
-    (a, b) =>
-      a.retailer_id.localeCompare(b.retailer_id, "en") ||
-      a.tariff_id.localeCompare(b.tariff_id, "en"),
-  );
-  const tariffsByRetailer = new Map<string, IndexedTariff[]>();
-  for (const t of tariffs) {
-    const list = tariffsByRetailer.get(t.retailer_id);
-    if (list) list.push(t);
-    else tariffsByRetailer.set(t.retailer_id, [t]);
-  }
+  const indexTariffs = (items: { file: string; record: TariffRecord }[] | undefined) => {
+    const list = (items ?? []).map(({ file, record }): IndexedTariff => {
+      const parts = file.split("/");
+      const name = parts[parts.length - 1] ?? "";
+      const dir = parts[parts.length - 2] ?? "";
+      return {
+        retailer_id: str(record.retailer_id) ?? dir,
+        tariff_id: str(record.tariff_id) ?? name.replace(/\.json$/, ""),
+        record,
+        source_url: `https://github.com/${bundle.source.repo}/blob/${ref}/tariffs/${file}`,
+        pricing_type: str(record.pricing_type),
+        status: str(record.status),
+        unusual: typeof record.unusual === "boolean" ? record.unusual : null,
+        brand: str(record.brand),
+        brandKey: str(record.brand) === null ? null : normaliseText(str(record.brand) as string),
+      };
+    });
+    list.sort(
+      (a, b) =>
+        a.retailer_id.localeCompare(b.retailer_id, "en") ||
+        a.tariff_id.localeCompare(b.tariff_id, "en"),
+    );
+    const byRetailer = new Map<string, IndexedTariff[]>();
+    for (const t of list) {
+      const bucket = byRetailer.get(t.retailer_id);
+      if (bucket) bucket.push(t);
+      else byRetailer.set(t.retailer_id, [t]);
+    }
+    return { list, byRetailer };
+  };
+  const electricity = indexTariffs(bundle.tariffs);
+  const gas = indexTariffs(bundle.gas_tariffs);
   return {
     retailers,
     byId: new Map(retailers.map((r) => [r.id, r])),
-    tariffs,
-    tariffsByRetailer,
+    tariffs: electricity.list,
+    tariffsByRetailer: electricity.byRetailer,
+    gasTariffs: gas.list,
+    gasTariffsByRetailer: gas.byRetailer,
     data_commit: commit,
     data_date: bundle.source.commit_date,
     data_commit_url:

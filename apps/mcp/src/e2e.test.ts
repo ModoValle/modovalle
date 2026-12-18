@@ -87,7 +87,7 @@ function textOf(result: Awaited<ReturnType<Client["callTool"]>>): Record<string,
 }
 
 describe("MCP over Streamable HTTP (end to end)", () => {
-  it("lists and calls the six tools", async () => {
+  it("lists and calls all nine tools", async () => {
     const client = new Client({ name: "e2e", version: "0.0.0" });
     const transport = new StreamableHTTPClientTransport(new URL(baseUrl + "/mcp"), {
       fetch: recordingFetch,
@@ -95,14 +95,21 @@ describe("MCP over Streamable HTTP (end to end)", () => {
     await client.connect(transport);
 
     const tools = await client.listTools();
-    expect(tools.tools.map((t) => t.name).sort()).toEqual([
+    const names = tools.tools.map((t) => t.name).sort();
+    expect(names).toEqual([
       "dataset_info",
-      "estimate_annual_cost",
+      "estimate_annual_electricity_cost",
+      "estimate_annual_gas_cost",
+      "get_electricity_tariff",
+      "get_gas_tariff",
       "get_retailer",
-      "get_tariff",
+      "search_electricity_tariffs",
+      "search_gas_tariffs",
       "search_retailers",
-      "search_tariffs",
     ]);
+    expect(names).not.toContain("search_tariffs");
+    expect(names).not.toContain("get_tariff");
+    expect(names).not.toContain("estimate_annual_cost");
     for (const tool of tools.tools) {
       expect(tool.description ?? "").not.toBe("");
       expect(tool.annotations?.readOnlyHint).toBe(true);
@@ -133,12 +140,14 @@ describe("MCP over Streamable HTTP (end to end)", () => {
     expect(got.found).toBe(true);
     expect((got.retailer as { id: string }).id).toBe(id);
 
-    expect(Array.isArray(got.tariffs)).toBe(true);
-    expect(info).toHaveProperty("tariffs");
-    expect(info).toHaveProperty("tariffs_by_pricing_type");
+    expect(Array.isArray(got.electricity_tariffs)).toBe(true);
+    expect(Array.isArray(got.gas_tariffs)).toBe(true);
+    expect(info).toHaveProperty("electricity_tariffs");
+    expect(info).toHaveProperty("gas_tariffs");
+    expect(info).toHaveProperty("gas_tariffs_by_pricing_type");
 
     const tariffSearch = textOf(
-      await client.callTool({ name: "search_tariffs", arguments: { limit: 3 } }),
+      await client.callTool({ name: "search_electricity_tariffs", arguments: { limit: 3 } }),
     );
     const tariffs = tariffSearch.results as { retailer_id: string; tariff_id: string }[];
     expect(tariffSearch.total_matches).toBeGreaterThan(0);
@@ -147,7 +156,7 @@ describe("MCP over Streamable HTTP (end to end)", () => {
     if (!first) throw new Error("Expected at least one tariff");
     const tariff = textOf(
       await client.callTool({
-        name: "get_tariff",
+        name: "get_electricity_tariff",
         arguments: { retailer_id: first.retailer_id, tariff_id: first.tariff_id },
       }),
     );
@@ -171,14 +180,16 @@ describe("MCP over Streamable HTTP (end to end)", () => {
       }
       expect(typeof t.prices_ex_tax).toBe("boolean");
     }
-    const listedTariffs = (await client.listTools()).tools.find((t) => t.name === "search_tariffs");
+    const listedTariffs = (await client.listTools()).tools.find(
+      (t) => t.name === "search_electricity_tariffs",
+    );
     const filterNames = Object.keys(listedTariffs?.inputSchema.properties ?? {});
     for (const f of ["permanence", "has_surplus_compensation", "surplus_type"]) {
       expect(filterNames).toContain(f);
     }
     const noLockIn = textOf(
       await client.callTool({
-        name: "search_tariffs",
+        name: "search_electricity_tariffs",
         arguments: { permanence: false, limit: 100 },
       }),
     );
@@ -188,7 +199,7 @@ describe("MCP over Streamable HTTP (end to end)", () => {
     }
     const fixedSurplus = textOf(
       await client.callTool({
-        name: "search_tariffs",
+        name: "search_electricity_tariffs",
         arguments: { surplus_type: "fixed", has_surplus_compensation: true, limit: 100 },
       }),
     );
@@ -200,7 +211,7 @@ describe("MCP over Streamable HTTP (end to end)", () => {
 
     const estimate = textOf(
       await client.callTool({
-        name: "estimate_annual_cost",
+        name: "estimate_annual_electricity_cost",
         arguments: {
           power_p1_kw: 4.6,
           power_p2_kw: 4.6,
@@ -224,13 +235,13 @@ describe("MCP over Streamable HTTP (end to end)", () => {
     }
     expect((estimate.taxes as { applied: boolean }).applied).toBe(true);
     const badEstimate = await client.callTool({
-      name: "estimate_annual_cost",
+      name: "estimate_annual_electricity_cost",
       arguments: { power_p1_kw: 4.6 },
     });
     expect(badEstimate.isError).toBe(true);
 
     const missingTariff = await client.callTool({
-      name: "get_tariff",
+      name: "get_electricity_tariff",
       arguments: { retailer_id: first.retailer_id, tariff_id: "no-such-tariff" },
     });
     expect(missingTariff.isError).toBe(true);
@@ -247,14 +258,16 @@ describe("MCP over Streamable HTTP (end to end)", () => {
     // fields and the brand filter are always part of the tool contract.
     for (const r of results as Record<string, unknown>[]) expect(r).toHaveProperty("brands");
     for (const t of tariffs as Record<string, unknown>[]) expect(t).toHaveProperty("brand");
-    for (const t of got.tariffs as Record<string, unknown>[]) expect(t).toHaveProperty("brand");
+    for (const t of got.electricity_tariffs as Record<string, unknown>[])
+      expect(t).toHaveProperty("brand");
+    for (const t of got.gas_tariffs as Record<string, unknown>[]) expect(t).toHaveProperty("brand");
     expect(tariff).toHaveProperty("brand_details");
     const listed = await client.listTools();
-    const searchTariffsTool = listed.tools.find((t) => t.name === "search_tariffs");
+    const searchTariffsTool = listed.tools.find((t) => t.name === "search_electricity_tariffs");
     expect(Object.keys(searchTariffsTool?.inputSchema.properties ?? {})).toContain("brand");
     const byBrand = textOf(
       await client.callTool({
-        name: "search_tariffs",
+        name: "search_electricity_tariffs",
         arguments: { brand: "no-such-brand-for-this-test" },
       }),
     );

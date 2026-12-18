@@ -18,6 +18,7 @@ if (!exists) {
     retailers: [],
     schemas: [],
     tariffs: [],
+    gas_tariffs: [],
   };
   await mkdir(dirname(BUNDLE_PATH), { recursive: true });
   await writeFile(BUNDLE_PATH, JSON.stringify(placeholder));

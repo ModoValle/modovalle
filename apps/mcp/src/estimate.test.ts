@@ -510,7 +510,7 @@ describe("territory coverage", () => {
   });
 });
 
-describe("estimate_annual_cost tool", () => {
+describe("estimate_annual_electricity_cost tool", () => {
   const COMMIT = "0123456789abcdef0123456789abcdef01234567";
   const tariff = (retailerId: string, tariffId: string, fields: Record<string, unknown> = {}) => ({
     file: retailerId + "/" + tariffId + ".json",

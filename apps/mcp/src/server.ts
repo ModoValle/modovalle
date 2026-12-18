@@ -1,18 +1,24 @@
-/** MCP server definition: read-only tools over the bundled retailer and tariff data. */
+/** MCP server definition: read-only tools over the bundled electricity and gas data. */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import {
   datasetInfo,
+  estimateAnnualCost,
+  estimateAnnualCostInput,
+  estimateAnnualGasCost,
+  estimateAnnualGasCostInput,
+  getGasTariff,
+  getGasTariffInput,
   getRetailer,
+  getRetailerInput,
   getTariff,
   getTariffInput,
-  getRetailerInput,
+  searchGasTariffs,
+  searchGasTariffsInput,
   searchInput,
   searchRetailers,
   searchTariffs,
   searchTariffsInput,
-  estimateAnnualCost,
-  estimateAnnualCostInput,
 } from "./tools.js";
 
 export const SERVER_NAME = "modovalle";
@@ -37,16 +43,17 @@ export function createServer(): McpServer {
     { name: SERVER_NAME, version: SERVER_VERSION },
     {
       instructions:
-        "Read-only data on Spanish electricity retailers from the open Modo Valle dataset (ModoValle/data, CC BY 4.0). Use search_retailers to find retailers by name or tax id, get_retailer to read one full record and its tariffs, search_tariffs and get_tariff for household tariffs, estimate_annual_cost to rank tariffs by estimated annual cost, and dataset_info for counts, the data commit and the licence. Cite the source_url and checked_at of each record. Data is provided for information only.",
+        "Read-only data on Spanish household electricity and natural gas retailers and tariffs from the open Modo Valle dataset (ModoValle/data, CC BY 4.0). Common tools: search_retailers (with optional energy filter: electricity, gas or both), get_retailer (full record plus electricity_tariffs and gas_tariffs), and dataset_info (counts, data commit and licence). Electricity tools: search_electricity_tariffs, get_electricity_tariff, estimate_annual_electricity_cost. Gas tools: search_gas_tariffs, get_gas_tariff, estimate_annual_gas_cost. Cite the source_url and checked_at of each record. Data is provided for information only.",
     },
   );
 
+  // Common tools (3)
   server.registerTool(
     "search_retailers",
     {
       title: "Search retailers",
       description:
-        "Search Spanish electricity retailers by name, tax id (NIF/CIF) or commercial brand name, case- and accent-insensitive. Optional filters: sells_to_households (yes, no_public_prices, no, unclear) and status (active, deregistered). Returns a page of matches with id, name, tax_id, status, sells_to_households, website, brands (the retailer's commercial brands, or null), the GitHub source_url of the retailer file, its evidence_urls and checked_at. Use the id with get_retailer for the full record.",
+        "Search Spanish electricity and gas retailers by name, tax id (NIF/CIF) or commercial brand name, case- and accent-insensitive. Optional filters: energy ('electricity', 'gas', 'both'), sells_to_households (yes, no_public_prices, no, unclear) and status (active, deregistered). Returns a page of matches with id, name, tax_id, electricity and gas block summaries, website, brands, source_url, evidence_urls and checked_at. Use the id with get_retailer for the full record.",
       inputSchema: searchInput,
       annotations: READ_ONLY,
     },
@@ -58,7 +65,7 @@ export function createServer(): McpServer {
     {
       title: "Get retailer",
       description:
-        "Return the full published record of one retailer by its id (slug), exactly as stored in ModoValle/data, together with the GitHub source_url of the file, its evidence_urls and checked_at. Unknown values are null. Returns the retailer's tariffs (tariff_id, name, brand, pricing_type), or an empty list when it has none. Tariff prices are as published and exclude discounts; a null value or a field listed in not_published means the value is not published, and the price must always be confirmed with the retailer. Returns found=false when no retailer matches.",
+        "Return the full published record of one electricity and/or gas retailer, exactly as stored in ModoValle/data, together with its electricity_tariffs and gas_tariffs summaries, the GitHub source_url of the file, its evidence_urls and checked_at. Works for electricity-only, gas-only and dual retailers. Accepts a retailer id (slug) or a tax id (NIF/CIF). Returns found=false when no retailer matches.",
       inputSchema: getRetailerInput,
       annotations: READ_ONLY,
     },
@@ -69,11 +76,24 @@ export function createServer(): McpServer {
   );
 
   server.registerTool(
-    "search_tariffs",
+    "dataset_info",
     {
-      title: "Search tariffs",
+      title: "Dataset info",
       description:
-        "List household electricity tariffs published by Spanish retailers, optionally filtered by retailer_id, pricing_type (fixed, time_of_use, indexed, flat_fee), status (active, discontinued, unknown), unusual (true/false), brand (commercial brand name, case- and accent-insensitive), permanence (true/false), has_surplus_compensation (true/false) and surplus_type (fixed, indexed, none, not_published). When a boolean filter is set, tariffs whose value is not published match neither true nor false. Results are paged with limit (default 20, max 100) and offset, like search_retailers. Each compact result has retailer_id, tariff_id, name, brand (commercial brand the tariff is sold under, or null), pricing_type, status, unusual, energy_periods, energy_price_eur_kwh and power_price exactly as stored (as published), energy_price_unit, and prices_include_taxes as published (true, false, both, selectable or null; both and selectable do not describe the stored numbers by themselves). To compare prices, use the ex-tax fields: prices_ex_tax (true when ex-tax prices are stored in taxes.ex_tax), energy_price_eur_kwh_ex_tax (p1, p2, p3 in EUR/kWh ex-tax, or null when not stored) and power_price_eur_kw_day_ex_tax (p1, p2 in EUR/kW/day ex-tax, or null). Power is converted deterministically: EUR/kW/day as-is, EUR/kW/year divided by 365, EUR/kW/month multiplied by 12/365 (365 days per year, 365/12 days per month); it is null when the unit is eur_kw_no_period, unknown or null, when power is passed through at cost, or when ex-tax prices are not stored. mandatory_fees_eur_month_ex_tax is the sum of mandatory fees in EUR/month ex-tax (daily fees multiplied by 365/12, yearly fees divided by 12): 0 when the tariff lists no mandatory fees, null when fees are not published or a mandatory fee has an unknown amount, unit or tax basis, or includes taxes. Fees not stated as optional count as mandatory; fees marked optional are excluded and counted in optional_fees_count. mandatory_fees_count is the number of mandatory fees. surplus_compensation gives offered, type, price_eur_kwh (only when type is fixed, as published) and price_includes_taxes. permanence (true, false or null) and permanence_months come from lock_in. service_area gives the retailer service_area as published (null means all of Spain or unknown) and the retailer census scope codes, so territorial limits such as peninsula only or excluding Canarias, Ceuta or Melilla are visible. Also the retailer url, the GitHub source_url of the tariff file and checked_at. Use get_tariff for the full record. Prices are as published and exclude discounts and promotions. A null value, or a field listed in not_published, means the retailer does not publish that value; never treat it as 0. Always confirm the current price with the retailer before signing a contract.",
+        "Return summary information about the bundled Modo Valle dataset: electricity and gas retailer counts (total, gas-only, dual, by status and sells_to_households), electricity and gas tariff counts and breakdowns by pricing_type, the bundled ModoValle/data commit SHA and date, the CC BY 4.0 licence and the disclaimer.",
+      inputSchema: {},
+      annotations: READ_ONLY,
+    },
+    () => json(datasetInfo()),
+  );
+
+  // Electricity tools (3)
+  server.registerTool(
+    "search_electricity_tariffs",
+    {
+      title: "Search electricity tariffs",
+      description:
+        "Search and filter published Spanish household electricity tariffs (2.0TD). Optional filters: retailer_id, pricing_type (fixed, time_of_use, indexed, flat_fee), status (active, discontinued, unknown), unusual (true or false), brand, permanence (true or false), has_surplus_compensation (true or false) and surplus_type (fixed, indexed, none, not_published). Returns compact tariff items with published prices, ex-tax comparison fields, mandatory fees, surplus summary, permanence, service_area/scope, source_url and checked_at. Use get_electricity_tariff for the full record.",
       inputSchema: searchTariffsInput,
       annotations: READ_ONLY,
     },
@@ -81,11 +101,11 @@ export function createServer(): McpServer {
   );
 
   server.registerTool(
-    "get_tariff",
+    "get_electricity_tariff",
     {
-      title: "Get tariff",
+      title: "Get electricity tariff",
       description:
-        "Return the full published record of one household tariff, exactly as stored in ModoValle/data (tariffs/electricity/<retailer_id>/<tariff_id>.json), identified by retailer_id and tariff_id, together with the GitHub source_url of the file, its evidence (source URLs, dates and quotes) and checked_at, and brand_details: the matching entry (name, website, electricity_prices_url, and optional gas_prices_url) of the retailer's brands when the tariff has a brand, otherwise null. Prices are as published and exclude discounts and promotions. A null value, or a field whose JSON pointer is listed in not_published, means the retailer does not publish that value; never treat it as 0. Indexed tariffs are stored but should not be compared as fixed prices. Always confirm the current price with the retailer before signing a contract. Returns found=false when no tariff matches.",
+        "Return the full published record of one household electricity tariff, exactly as stored in ModoValle/data (tariffs/electricity/<retailer_id>/<tariff_id>.json), identified by retailer_id and tariff_id, together with source_url, evidence, checked_at, and brand_details (name, website, electricity_prices_url, and optional gas_prices_url). Returns found=false when no tariff matches.",
       inputSchema: getTariffInput,
       annotations: READ_ONLY,
     },
@@ -96,11 +116,11 @@ export function createServer(): McpServer {
   );
 
   server.registerTool(
-    "estimate_annual_cost",
+    "estimate_annual_electricity_cost",
     {
-      title: "Estimate annual cost",
+      title: "Estimate annual electricity cost",
       description:
-        "Estimate and rank the annual cost of household electricity tariffs for a given contracted power and annual consumption. Deterministic: it uses only stored ex-tax prices and never invents missing values. Inputs: power_p1_kw (required), power_p2_kw (defaults to power_p1_kw), and either annual_kwh or the split energy_p1_kwh, energy_p2_kwh, energy_p3_kwh (not both). With only annual_kwh, fixed tariffs with a single energy price are costed directly and time-of-use tariffs are excluded with reason requires_period_consumption; with the split, fixed tariffs use p1 + p2 + p3 and time-of-use tariffs use each period. Optional surplus_kwh (default 0), include_taxes (default false), territory (peninsula_balears default, canarias, ceuta_melilla), and filters retailer_id, brand, pricing_type (fixed, time_of_use) and permanence. Results are ranked by total_annual_eur ascending (the ex-tax subtotal when taxes are not applied), ties broken by retailer_id then tariff_id, and paged with limit (default 20, max 100) and offset. Each result has retailer_id, tariff_id, name, brand, pricing_type, permanence, permanence_months, breakdown (energy_eur, power_eur, mandatory_fees_eur, surplus_credit_eur, subtotal_ex_tax_eur, iee_eur, indirect_tax_eur, total_annual_eur), surplus_note, warnings, url, source_url and checked_at. The response echoes the inputs, the tax rates used (rates version 2026-06: IEE 5.11269632 %; IVA 21 % in peninsula_balears; IGIC 0 % in canarias for contracted power up to 10 kW; IPSI 1 % for Melilla, Ceuta rate not confirmed), comparable_count, excluded_count, excluded_by_reason and a short excluded_sample. Exclusion reasons: discontinued, indexed, flat_fee, unsupported_pricing_type, unusual, unsupported_energy_periods, requires_period_consumption, missing_ex_tax_prices, not_published_required_field, unknown_mandatory_fees, unknown_mandatory_fees_tax_regime, outside_territory. When taxes are applied, tariffs with mandatory fees above 0 are excluded with unknown_mandatory_fees_tax_regime, because the data does not say whether a mandatory fee is subject to the electricity tax; with include_taxes false they stay comparable, since all amounts are ex-tax. Estimates exclude promotions, introductory offers and conditional discounts, and regulated meter rental and social bonus financing. Always confirm the current price with the retailer before signing a contract.",
+        "Estimate and rank the annual cost of Spanish household 2.0TD electricity tariffs from published ex-tax prices. Requires power_p1_kw and either annual_kwh (fixed tariffs only; time-of-use excluded with requires_period_consumption) or energy_p1_kwh/energy_p2_kwh/energy_p3_kwh. Optional surplus_kwh, include_taxes (default false), territory ('peninsula_balears', 'canarias', 'ceuta_melilla'), and filters retailer_id, brand, pricing_type, permanence, limit, offset. Never invents missing values.",
       inputSchema: estimateAnnualCostInput,
       annotations: READ_ONLY,
     },
@@ -110,15 +130,47 @@ export function createServer(): McpServer {
     },
   );
 
+  // Gas tools (3)
   server.registerTool(
-    "dataset_info",
+    "search_gas_tariffs",
     {
-      title: "Dataset info",
+      title: "Search gas tariffs",
       description:
-        "Describe the bundled dataset: number of retailers, counts by census status (active, deregistered) and by sells_to_households, the number of tariffs and the tariff counts by pricing_type (null is its own bucket, for tariffs whose pricing type is not published), the data commit (data_commit, data_date and its GitHub URL), the CC BY 4.0 licence and the disclaimer. The data is a snapshot bundled at deploy time.",
+        "Search and filter published Spanish household natural gas tariffs (RL.1, RL.2, RL.3). Optional filters: retailer_id, brand, toll ('rl1', 'rl2', 'rl3'), pricing_type ('regulated_tur', 'fixed', 'indexed', 'flat_fee'), status ('active', 'discontinued', 'unknown') and permanence (true or false). Returns published prices per toll band with normalized ex-tax values, fees summary, permanence, effective_from/effective_until, service_area/scope, source_url and checked_at. Use get_gas_tariff for the full record.",
+      inputSchema: searchGasTariffsInput,
       annotations: READ_ONLY,
     },
-    () => json(datasetInfo()),
+    (args) => json(searchGasTariffs(args)),
+  );
+
+  server.registerTool(
+    "get_gas_tariff",
+    {
+      title: "Get gas tariff",
+      description:
+        "Return the full published record of one household natural gas tariff, exactly as stored in ModoValle/data (tariffs/gas/<retailer_id>/<tariff_id>.json), identified by retailer_id and tariff_id, together with source_url, evidence, checked_at, and brand_details (name, website, electricity_prices_url, and optional gas_prices_url). Returns found=false when no gas tariff matches.",
+      inputSchema: getGasTariffInput,
+      annotations: READ_ONLY,
+    },
+    (args) => {
+      const result = getGasTariff(args);
+      return json(result, !result.found);
+    },
+  );
+
+  server.registerTool(
+    "estimate_annual_gas_cost",
+    {
+      title: "Estimate annual gas cost",
+      description:
+        "Estimate and rank the annual cost of Spanish household natural gas tariffs (RL.1/RL.2/RL.3) from published ex-tax prices. Requires annual_kwh (positive number); toll is optional and auto-selected from annual_kwh (rl1 <= 5,000, rl2 <= 15,000, rl3 <= 50,000 kWh/yr). Optional include_taxes (default false; when true adds domestic IEH 0.00234 EUR/kWh volumetric + 21 % VAT on fixed + variable + mandatory fees + IEH), territory ('peninsula_balears'), and filters retailer_id, brand, pricing_type ('regulated_tur', 'fixed'), permanence, limit, offset. Never invents missing values.",
+      inputSchema: estimateAnnualGasCostInput,
+      annotations: READ_ONLY,
+    },
+    (args) => {
+      const result = estimateAnnualGasCost(args);
+      return json(result, result.error);
+    },
   );
 
   return server;

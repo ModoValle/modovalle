@@ -21,6 +21,7 @@ export interface LlmsBundle {
   retailers: { file: string; record: Record<string, unknown> }[];
   schemas?: { file: string; title: string | null }[];
   tariffs?: { file: string; record: Record<string, unknown> }[];
+  gas_tariffs?: { file: string; record: Record<string, unknown> }[];
 }
 
 function electricityStatus(record: Record<string, unknown>): unknown {
@@ -128,13 +129,35 @@ export function renderLlmsTxt(bundle: LlmsBundle): string {
     dataLines.push(
       "- It also contains " +
         tariffs.length +
-        " household tariff records from " +
+        " household electricity tariff records from " +
         tariffRetailers +
         " retailers, by pricing type: " +
         byType.join(", ") +
         ", and " +
         nullType +
         " with pricing type not published.",
+    );
+  }
+  const gasTariffs = (bundle.gas_tariffs ?? []).map((t) => t.record);
+  if (gasTariffs.length > 0) {
+    const gasRetailers = new Set(
+      (bundle.gas_tariffs ?? []).map((t) => {
+        if (typeof t.record.retailer_id === "string") return t.record.retailer_id;
+        const parts = t.file.split("/");
+        return parts[parts.length - 2] ?? "";
+      }),
+    ).size;
+    const byGasType = ["regulated_tur", "fixed", "indexed", "flat_fee"].map(
+      (k) => gasTariffs.filter((t) => t.pricing_type === k).length + " " + k,
+    );
+    dataLines.push(
+      "- It also contains " +
+        gasTariffs.length +
+        " household gas tariff records from " +
+        gasRetailers +
+        " retailers, by pricing type: " +
+        byGasType.join(", ") +
+        ".",
     );
   }
   dataLines.push(
@@ -164,7 +187,7 @@ export function renderLlmsTxt(bundle: LlmsBundle): string {
     "- Transport: Streamable HTTP. No authentication. Read-only.",
     "- The server answers from a snapshot of ModoValle/data main bundled at deploy time. `dataset_info` returns the bundled commit (`data_commit`), its date (`data_date`) and its GitHub URL (`data_commit_url`).",
     "- Tools:",
-    "  - `search_retailers`: search retailers by name, tax id (NIF/CIF) or commercial brand name, case- and accent-insensitive. Optional `query`; omit it to list retailers matching only the filters. Optional filters: `sells_to_households` (" +
+    "  - `search_retailers`: search electricity and gas retailers by name, tax id (NIF/CIF) or commercial brand name, case- and accent-insensitive. Optional `query`; omit it to list retailers matching only the filters. Optional filters: `energy` (`electricity`, `gas`, `both`), `sells_to_households` (" +
       sells +
       ") and `status` (" +
       statuses +
@@ -173,15 +196,18 @@ export function renderLlmsTxt(bundle: LlmsBundle): string {
       ", max " +
       MAX_LIMIT +
       ") and `offset` (default 0).",
-    "  - `get_retailer`: the full published record of one retailer, by `id` (a tax id is also accepted), plus the retailer's `tariffs` list (tariff id, name, brand, pricing_type), empty when it has none.",
-    "  - `search_tariffs`: list household tariffs, optionally filtered by `retailer_id`, `pricing_type` (`fixed`, `time_of_use`, `indexed`, `flat_fee`), `status` (`active`, `discontinued`, `unknown`), `unusual` (true or false) and `brand` (commercial brand name, case- and accent-insensitive), `permanence` (true or false), `has_surplus_compensation` (true or false) and `surplus_type` (`fixed`, `indexed`, `none`, `not_published`). When a boolean filter is set, tariffs whose value is not published match neither true nor false. Paged with `limit` (default " +
+    "  - `get_retailer`: the full published record of one retailer, by `id` (a tax id is also accepted), plus `electricity_tariffs` and `gas_tariffs` lists.",
+    "  - `dataset_info`: electricity and gas retailer counts (total, gas-only, dual, by status and `sells_to_households`), electricity and gas tariff counts by `pricing_type`, the data commit and its date, the CC BY 4.0 licence and the disclaimer.",
+    "  - `search_electricity_tariffs`: list household electricity tariffs (2.0TD), optionally filtered by `retailer_id`, `pricing_type` (`fixed`, `time_of_use`, `indexed`, `flat_fee`), `status` (`active`, `discontinued`, `unknown`), `unusual`, `brand`, `permanence`, `has_surplus_compensation` and `surplus_type`. Paged with `limit` (default " +
       DEFAULT_LIMIT +
       ", max " +
       MAX_LIMIT +
-      ") and `offset` (default 0). Returns compact results with the published energy and power prices, plus ex-tax comparison fields (`prices_ex_tax`, `energy_price_eur_kwh_ex_tax`, `power_price_eur_kw_day_ex_tax`, converted to EUR/kW/day with 365 days per year and 365/12 days per month; null when it cannot be determined), `mandatory_fees_eur_month_ex_tax` (0 when there are no mandatory fees, null when unknown), a `surplus_compensation` summary, `permanence` and `permanence_months`, and the retailer's `service_area` and census `scope`.",
-    "  - `get_tariff`: the full published record of one tariff, by `retailer_id` and `tariff_id`, including its `evidence` and `checked_at`, plus `brand_details` (the brand's name, website, `electricity_prices_url` and optional `gas_prices_url` from the retailer's brands) when the tariff is sold under a listed brand.",
-    "  - `estimate_annual_cost`: estimate and rank the annual cost of household tariffs for `power_p1_kw` (required), optional `power_p2_kw` (defaults to `power_p1_kw`), and either `annual_kwh` or the split `energy_p1_kwh`, `energy_p2_kwh`, `energy_p3_kwh`. With only `annual_kwh`, time-of-use tariffs are excluded (`requires_period_consumption`) because no period split is assumed. Optional `surplus_kwh` (default 0), `include_taxes` (default false), `territory` (`peninsula_balears` default, `canarias`, `ceuta_melilla`), filters `retailer_id`, `brand`, `pricing_type` and `permanence`, and paging with `limit` and `offset`. Returns ranked results with a cost breakdown, the tax rates used, and counts of comparable and excluded tariffs by reason. When taxes are included, tariffs with mandatory fees are excluded (`unknown_mandatory_fees_tax_regime`), because the data does not say whether a fee is subject to the electricity tax. Indexed, flat-fee, unusual, discontinued and incompletely published tariffs are excluded, never estimated.",
-    "  - `dataset_info`: retailer counts by status and by `sells_to_households`, the tariff count and tariff counts by `pricing_type` (null kept as its own bucket), the data commit and its date, the CC BY 4.0 licence and the disclaimer.",
+      ") and `offset` (default 0).",
+    "  - `get_electricity_tariff`: the full published record of one household electricity tariff, by `retailer_id` and `tariff_id`, including `evidence`, `checked_at`, and `brand_details` (the brand's name, website, `electricity_prices_url` and optional `gas_prices_url`).",
+    "  - `estimate_annual_electricity_cost`: estimate and rank the annual cost of household electricity tariffs for `power_p1_kw`, optional `power_p2_kw`, and either `annual_kwh` or `energy_p1_kwh`/`energy_p2_kwh`/`energy_p3_kwh`. Optional `surplus_kwh`, `include_taxes` (default false), `territory` (`peninsula_balears`, `canarias`, `ceuta_melilla`), filters `retailer_id`, `brand`, `pricing_type` and `permanence`, and paging.",
+    "  - `search_gas_tariffs`: list household natural gas tariffs (RL.1/RL.2/RL.3), optionally filtered by `retailer_id`, `brand`, `toll` (`rl1`, `rl2`, `rl3`), `pricing_type` (`regulated_tur`, `fixed`, `indexed`, `flat_fee`), `status` and `permanence`. Paged with `limit` and `offset`.",
+    "  - `get_gas_tariff`: the full published record of one household gas tariff, by `retailer_id` and `tariff_id`, including `evidence`, `checked_at`, and `brand_details`.",
+    "  - `estimate_annual_gas_cost`: estimate and rank the annual cost of household natural gas tariffs for `annual_kwh` (positive number) and optional `toll` (auto-selected from `annual_kwh`: `rl1` <= 5,000, `rl2` <= 15,000, `rl3` <= 50,000 kWh/yr). Optional `include_taxes` (default false; adds domestic IEH 0.00234 EUR/kWh volumetric and 21 % VAT on fixed + variable + mandatory fees + IEH), `territory` (`peninsula_balears`), filters `retailer_id`, `brand`, `pricing_type` (`regulated_tur`, `fixed`), `permanence`, and paging.",
     "- Every retailer in a response includes `source_url` (its file in ModoValle/data on GitHub, at the bundled commit), `evidence_urls` and `checked_at`. Unknown values are null.",
     "- Tariff prices are as published and exclude discounts. A null value, or a field listed in `not_published`, means the value is not published. Always confirm the current price with the retailer.",
     "",
