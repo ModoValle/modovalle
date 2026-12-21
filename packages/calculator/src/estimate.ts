@@ -295,7 +295,10 @@ function surplusCredit(record: Rec, surplusKwh: number, energyEur: number): Surp
   if (s.offered !== true || s.type !== "fixed" || price === null || !finite(price.value)) {
     return { credit: 0, note: "Surplus compensation price not published; no credit applied." };
   }
-  if (price.includes_taxes !== false) {
+  // RD 244/2019: simplified compensation is applied to the energy term before taxes,
+  // so a price whose tax wording is not stated (null) is applied as an ex-tax price.
+  const taxUnstated = price.includes_taxes === null;
+  if (price.includes_taxes !== false && !taxUnstated) {
     return { credit: 0, note: "Surplus price tax basis not stated as ex-tax; no credit applied." };
   }
   const raw = surplusKwh * price.value;
@@ -303,6 +306,9 @@ function surplusCredit(record: Rec, surplusKwh: number, energyEur: number): Surp
   const cap = typeof s.cap === "string" ? s.cap : null;
   const notes: string[] = [];
   if (isAddon) notes.push("Includes optional free solar add-on.");
+  if (taxUnstated) {
+    notes.push("Surplus price applied before taxes (tax wording not stated by retailer).");
+  }
   if (credit < raw) notes.push("Surplus credit capped at the energy term.");
   if (cap !== null && cap !== "energy_term") {
     notes.push("Published compensation cap is '" + cap + "'; credit capped at the energy term.");
