@@ -26,6 +26,11 @@ import {
 
 const INITIAL_LIMIT = 15;
 
+/** Presets shown for a mode: the solar preset only applies when electricity is compared. */
+export function visiblePresets(mode: ComparatorMode) {
+  return HOUSEHOLD_PRESETS.filter((p) => mode !== "gas" || p.id !== "solar");
+}
+
 export function comparatorPath(locale: Locale): string {
   return locale === "es" ? "/comparador/" : "/en/comparator/";
 }
@@ -595,10 +600,12 @@ export function renderComparatorApp(
 
   const presetsHtml =
     `<p class="cmp-k">${es ? "Hogares tipo" : "Household presets"}</p><div class="cmp-presets">` +
-    HOUSEHOLD_PRESETS.map(
-      (p) =>
-        `<button type="button" data-preset="${p.id}" aria-pressed="${activePreset === p.id ? "true" : "false"}">${escapeHtml(es ? p.labelEs : p.labelEn)}</button>`,
-    ).join("") +
+    visiblePresets(state.mode)
+      .map(
+        (p) =>
+          `<button type="button" data-preset="${p.id}" aria-pressed="${activePreset === p.id ? "true" : "false"}">${escapeHtml(es ? p.labelEs : p.labelEn)}</button>`,
+      )
+      .join("") +
     "</div>";
 
   const toll = effectiveGasToll(state);

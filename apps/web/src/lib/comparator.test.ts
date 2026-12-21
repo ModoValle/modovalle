@@ -16,7 +16,7 @@ import {
   type RawBundleInput,
 } from "./comparator-catalog.js";
 import { renderComparatorPage } from "./comparator-page.js";
-import { renderComparatorApp } from "./comparator-render.js";
+import { renderComparatorApp, visiblePresets } from "./comparator-render.js";
 import {
   DEFAULT_STATE,
   HOUSEHOLD_PRESETS,
@@ -276,5 +276,19 @@ describe("comparator HTML SEO, OG, hreflang, sitemap, and copy rules", () => {
     const xml = renderSitemapXml(buildCatalogIndex(raw));
     expect(xml).toContain("<loc>https://modovalle.app/comparador/</loc>");
     expect(xml).toContain("<loc>https://modovalle.app/en/comparator/</loc>");
+  });
+});
+
+describe("comparator household presets per mode", () => {
+  it("hides the solar preset in gas mode and shows it in electricity and dual modes", async () => {
+    expect(visiblePresets("gas").map((p) => p.id)).toEqual(["flat", "house"]);
+    expect(visiblePresets("luz").map((p) => p.id)).toEqual(["flat", "house", "solar"]);
+    expect(visiblePresets("dual").map((p) => p.id)).toEqual(["flat", "house", "solar"]);
+    const raw = await loadRawBundle();
+    const hydrated = hydrateComparatorDataset(buildComparatorPayload(raw));
+    const gasHtml = renderComparatorApp({ ...DEFAULT_STATE, mode: "gas" }, hydrated, "es");
+    expect(gasHtml).not.toContain('data-preset="solar"');
+    const luzHtml = renderComparatorApp(DEFAULT_STATE, hydrated, "en");
+    expect(luzHtml).toContain('data-preset="solar"');
   });
 });
