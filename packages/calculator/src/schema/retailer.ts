@@ -211,6 +211,14 @@ export const Retailer = z
     $schema: z.string().optional(),
     id: Slug.describe("Stable slug of the commercial name; never changes."),
     name: z.string(),
+    commercial_name: z
+      .string()
+      .min(1)
+      .nullable()
+      .optional()
+      .describe(
+        "Primary consumer-facing commercial brand name when it differs from the CNMC legal name (`name`), e.g. 'bonÀrea Energía', 'niba', 'Iberdrola', 'Naturgy', 'TotalEnergies', 'Endesa', 'Barcelona Energia'.",
+      ),
     tax_id: z.string().nullable().optional(),
     website: z.url().nullable().optional().describe("Real website after redirects."),
     brands: z

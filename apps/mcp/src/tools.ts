@@ -81,7 +81,7 @@ export const searchInput = {
     .min(1)
     .optional()
     .describe(
-      "Text to look for in the retailer name, tax id (Spanish NIF/CIF) or the name of one of its commercial brands. Case- and accent-insensitive; matches any part of the name. All words must appear. Omit to list retailers matching only the filters.",
+      "Text to look for in the retailer name, commercial name, tax id (Spanish NIF/CIF) or the name of one of its commercial brands. Case- and accent-insensitive; matches any part of the name. All words must appear. Omit to list retailers matching only the filters.",
     ),
   energy: z
     .enum(ENERGY_FILTERS)
@@ -153,7 +153,11 @@ function matchesQuery(r: IndexedRetailer, query: string): boolean {
   if (tax.length >= 3 && r.taxKey !== null && r.taxKey.includes(tax)) return true;
   const words = text.split(" ").filter((w) => w !== "");
   return words.every(
-    (w) => r.nameKey.includes(w) || r.idKey.includes(w) || r.brandKeys.some((b) => b.includes(w)),
+    (w) =>
+      r.nameKey.includes(w) ||
+      (r.commercialNameKey !== null && r.commercialNameKey.includes(w)) ||
+      r.idKey.includes(w) ||
+      r.brandKeys.some((b) => b.includes(w)),
   );
 }
 
@@ -209,6 +213,7 @@ export function searchRetailers(args: SearchArgs, ds: Dataset = getDataset()) {
       return {
         id: r.id,
         name: r.record.name ?? null,
+        commercial_name: r.record.commercial_name ?? null,
         tax_id: r.record.tax_id ?? null,
         status: primaryStatus,
         sells_to_households: primarySells,

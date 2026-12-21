@@ -15,6 +15,18 @@
     "name": {
       "type": "string"
     },
+    "commercial_name": {
+      "description": "Primary consumer-facing commercial brand name when it differs from the CNMC legal name (`name`), e.g. 'bonÀrea Energía', 'niba', 'Iberdrola', 'Naturgy', 'TotalEnergies', 'Endesa', 'Barcelona Energia'.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "tax_id": {
       "type": [
         "string",

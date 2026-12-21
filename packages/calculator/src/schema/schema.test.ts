@@ -14,6 +14,23 @@ describe("Retailer schema", () => {
     expect(Retailer.safeParse(exampleRetailer).success).toBe(true);
   });
 
+  it("validates optional commercial_name (omitted, null, non-empty string, rejects empty)", () => {
+    const base = exampleRetailer;
+    expect(Retailer.safeParse(base).success).toBe(true);
+    expect(Retailer.safeParse({ ...base, commercial_name: null }).success).toBe(true);
+    expect(Retailer.safeParse({ ...base, commercial_name: "bonÀrea Energía" }).success).toBe(true);
+    expect(Retailer.safeParse({ ...base, commercial_name: "" }).success).toBe(false);
+
+    const jsonSchema = buildJsonSchemas()["retailer.schema.json"] as {
+      properties?: Record<string, unknown>;
+      required?: string[];
+    };
+    expect(jsonSchema.required ?? []).not.toContain("commercial_name");
+    expect(jsonSchema.properties?.commercial_name).toMatchObject({
+      anyOf: [{ type: "string", minLength: 1 }, { type: "null" }],
+    });
+  });
+
   it("keeps unknown CNMC scope codes and malformed values raw", () => {
     const parsed = Retailer.parse({
       ...exampleRetailer,

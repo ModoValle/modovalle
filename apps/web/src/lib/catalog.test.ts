@@ -397,3 +397,97 @@ describe("SEO metadata: brand titles, social tags and descriptions", async () =>
     expect(agri).toBeDefined();
   });
 });
+
+describe("commercial_name display precedence and retailer traceability", () => {
+  const synthBundle: CatalogBundle = {
+    source: {
+      repo: "ModoValle/data",
+      ref: "main",
+      commit: "0123456789abcdef0123456789abcdef01234567",
+      commit_date: "2026-12-21",
+    },
+    retailers: [
+      {
+        file: "bonarea.json",
+        record: {
+          id: "bonarea",
+          name: "COMERCIALIZADORA AGROPECUARIA, S.L.",
+          commercial_name: "bonÀrea Energía",
+          tax_id: "B25000001",
+          website: "https://bonarea.example/",
+          brands: [{ name: "SubMarca" }],
+          electricity: { status: "active" },
+          gas: null,
+        },
+      },
+      {
+        file: "fallback-energia.json",
+        record: {
+          id: "fallback-energia",
+          name: "FALLBACK ENERGÍA, S.L.",
+          commercial_name: null,
+          tax_id: "B25000002",
+          electricity: { status: "active" },
+          gas: null,
+        },
+      },
+    ],
+    tariffs: [
+      {
+        file: "electricity/bonarea/base.json",
+        record: {
+          retailer_id: "bonarea",
+          tariff_id: "base",
+          name: "Tarifa Base",
+          status: "active",
+          pricing_type: "fixed",
+          energy_periods: 1,
+          energy_price_eur_kwh: { p1: 0.12, p2: null, p3: null },
+          power_price: { p1: 30, p2: 10, unit: "eur_kw_year" },
+          taxes: { prices_include_taxes: false },
+          lock_in: { permanence: false, months: null },
+        },
+      },
+      {
+        file: "electricity/bonarea/sub.json",
+        record: {
+          retailer_id: "bonarea",
+          tariff_id: "sub",
+          name: "Tarifa Sub",
+          brand: "SubMarca",
+          status: "active",
+          pricing_type: "fixed",
+          energy_periods: 1,
+          energy_price_eur_kwh: { p1: 0.13, p2: null, p3: null },
+          power_price: { p1: 30, p2: 10, unit: "eur_kw_year" },
+          taxes: { prices_include_taxes: false },
+          lock_in: { permanence: false, months: null },
+        },
+      },
+    ],
+    gas_tariffs: [],
+  };
+
+  it("applies tariff.brand > retailer.commercial_name > fallback across retailer and tariff pages", () => {
+    const idx = buildCatalogIndex(synthBundle);
+    const bonarea = idx.retailersById.get("bonarea")!;
+    const fallback = idx.retailersById.get("fallback-energia")!;
+    expect(bonarea.name).toBe("bonÀrea Energía");
+    expect(fallback.name).toBe("Fallback Energía");
+
+    const baseTariff = bonarea.electricityTariffs.find((t) => t.tariffId === "base")!;
+    const subTariff = bonarea.electricityTariffs.find((t) => t.tariffId === "sub")!;
+    const baseHtml = renderTariffPage(baseTariff, idx, "es", "");
+    const subHtml = renderTariffPage(subTariff, idx, "es", "");
+    expect(baseHtml).toContain("<title>Tarifa Base de bonÀrea Energía (Luz) · Modo Valle</title>");
+    expect(subHtml).toContain("<title>Tarifa Sub de SubMarca (Luz) · Modo Valle</title>");
+
+    const retEs = renderRetailerPage(bonarea, "es", "");
+    const retEn = renderRetailerPage(bonarea, "en", "");
+    expect(retEs).toContain('<h1 class="tariff-title">bonÀrea Energía</h1>');
+    expect(retEs).toContain("Razón social: COMERCIALIZADORA AGROPECUARIA, S.L.");
+    expect(retEs).toContain("CIF: B25000001");
+    expect(retEn).toContain("Legal name: COMERCIALIZADORA AGROPECUARIA, S.L.");
+    expect(retEn).toContain("Tax ID (CIF): B25000001");
+  });
+});
