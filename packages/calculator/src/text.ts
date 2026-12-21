@@ -81,9 +81,20 @@ function titleCase(text: string): string {
  * Commercial display name for a retailer. ModoValle/data stores the registered legal
  * name in `name` (often in capitals with a company-type suffix). The display name is,
  * in order: the only listed brand, the brand implied by the retailer id when it differs
- * from the legal name, or the legal name without its suffix in title case.
+ * from the legal name (including a single-word id that matches the website domain),
+ * or the legal name without its suffix in title case.
  */
-export function retailerDisplayName(record: Rec, id: string): string {
+function websiteLabel(website: unknown): string | null {
+  if (typeof website !== "string") return null;
+  const m = /^(?:[a-z]+:\/\/)?(?:www\.)?([^./:]+)\./i.exec(website.trim());
+  return m?.[1] ? m[1].toLowerCase() : null;
+}
+
+export function retailerDisplayName(
+  record: Rec,
+  id: string,
+  nameHints: readonly string[] = [],
+): string {
   const legal = str(record.name) ?? id;
   const brands = Array.isArray(record.brands)
     ? record.brands.map((b) => str(obj(b)?.name)).filter((b): b is string => b !== null)
@@ -98,6 +109,17 @@ export function retailerDisplayName(record: Rec, id: string): string {
   const legalSlug = deaccent(base)
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
+
+  // Single-word id that is also the website domain but not part of the legal name:
+  // the id is the commercial brand (e.g. id "niba", website niba.es, FASTLIGHT, S.L.).
+  // Spell it as the tariffs do ("niba Tres" -> "niba"), else in title case.
+  if (!id.includes("-") && websiteLabel(record.website) === id && !legalSlug.includes(id)) {
+    const hinted = nameHints
+      .flatMap((n) => n.split(/[^\p{L}\p{N}]+/u))
+      .find((w) => deaccent(w) === id);
+    return hinted ?? titleCaseWord(id, true);
+  }
+
   const idLooksLikeBrand =
     slugWords.length >= 2 &&
     !legalSlug.startsWith(id) &&
