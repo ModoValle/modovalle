@@ -67,7 +67,10 @@ export function tariffsSentence(result: LoadResult, locale: Locale): string | nu
 
 function tariffsItem(result: LoadResult, locale: Locale): string {
   const sentence = tariffsSentence(result, locale);
-  return sentence === null ? "" : "        <li><p>" + sentence + "</p></li>\n";
+  const href = locale === "es" ? "/tarifas/" : "/en/tariffs/";
+  const link = `<a href="${href}">${escapeHtml(STRINGS[locale].catalogLink)}</a>`;
+  if (sentence === null) return "";
+  return "        <li><p>" + sentence + " " + link + ".</p></li>\n";
 }
 
 function renderLangSwitcher(locale: Locale): string {
@@ -93,6 +96,7 @@ export function renderPage(locale: Locale, result: LoadResult): string {
     <title>${t.title}</title>
     <meta name="description" content="${escapeHtml(t.metaDescription)}" />
     <meta name="twitter:site" content="${X_ACCOUNT_HANDLE}" />
+    <link rel="canonical" href="https://modovalle.app${home}" />
     ${alternates}
     <link rel="alternate" hreflang="x-default" href="/" />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />

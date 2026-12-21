@@ -98,19 +98,17 @@ describe("robots.txt and sitemap.xml", () => {
     const xml = res.body.toString("utf8");
     expect(xml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
     const urls = [...xml.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((m) => m[1] ?? "");
-    expect(urls).toHaveLength(2);
-    expect(urls.map((u) => /<loc>(.*?)<\/loc>/.exec(u)?.[1])).toEqual([
-      "https://modovalle.app/",
-      "https://modovalle.app/en/",
-    ]);
-    for (const u of urls) {
-      expect(u).toContain(
-        '<xhtml:link rel="alternate" hreflang="es" href="https://modovalle.app/" />',
-      );
-      expect(u).toContain(
-        '<xhtml:link rel="alternate" hreflang="en" href="https://modovalle.app/en/" />',
-      );
-    }
+    expect(urls.length).toBeGreaterThanOrEqual(2);
+    const locs = urls.map((u) => /<loc>(.*?)<\/loc>/.exec(u)?.[1]);
+    expect(locs).toContain("https://modovalle.app/");
+    expect(locs).toContain("https://modovalle.app/en/");
+    const homeEs = urls.find((u) => u.includes("<loc>https://modovalle.app/</loc>")) ?? "";
+    expect(homeEs).toContain(
+      '<xhtml:link rel="alternate" hreflang="es" href="https://modovalle.app/" />',
+    );
+    expect(homeEs).toContain(
+      '<xhtml:link rel="alternate" hreflang="en" href="https://modovalle.app/en/" />',
+    );
   });
 });
 

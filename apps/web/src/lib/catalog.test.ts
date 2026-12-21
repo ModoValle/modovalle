@@ -1,0 +1,291 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  buildCatalogIndex,
+  hubPath,
+  renderRetailerPage,
+  renderRobotsTxt,
+  renderSitemapXml,
+  renderSupplyHub,
+  renderTariffPage,
+  renderTariffsHub,
+  retailerPath,
+  tariffPath,
+  type CatalogBundle,
+} from "./catalog.js";
+import {
+  extractTranslatableStrings,
+  findUntranslatedStrings,
+  hashNoteText,
+  normaliseNoteText,
+  translateNote,
+} from "./tariff-i18n.js";
+
+const BUNDLE_PATH = resolve(import.meta.dirname, "../../../mcp/generated/data-bundle.json");
+const ASSETS = '<link rel="stylesheet" href="/assets/index.css" />';
+
+async function loadRealBundle(): Promise<CatalogBundle> {
+  return JSON.parse(await readFile(BUNDLE_PATH, "utf8")) as CatalogBundle;
+}
+
+function extractJsonLd(html: string): unknown[] {
+  return [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(
+    (m) => JSON.parse(m[1] ?? "null") as unknown,
+  );
+}
+
+describe("tariff-i18n", () => {
+  it("produces deterministic 16-char SHA-256 hashes and falls back safely", () => {
+    const h1 = hashNoteText("  Prices   exclude   taxes. ");
+    const h2 = hashNoteText("Prices exclude taxes.");
+    expect(h1).toBe(h2);
+    expect(h1).toMatch(/^[0-9a-f]{16}$/);
+    expect(normaliseNoteText("a\r\n  b")).toBe("a b");
+
+    const unknown = "Some brand new untranslated note 99999.";
+    expect(translateNote(unknown, "en")).toBe(unknown);
+    expect(translateNote(unknown, "es")).toBe(unknown);
+  });
+
+  it("covers 100% of free-text strings in the current catalog with zero forbidden terms", async () => {
+    const bundle = await loadRealBundle();
+    const missing = findUntranslatedStrings([
+      ...(bundle.tariffs ?? []).map((t) => t.record),
+      ...(bundle.gas_tariffs ?? []).map((t) => t.record),
+    ]);
+    expect(missing).toEqual([]);
+  });
+});
+
+describe("catalog SEO pages (Option B)", async () => {
+  const bundle = await loadRealBundle();
+  const index = buildCatalogIndex(bundle);
+
+  it("renders simple fixed electricity tariff (ES + EN) with valid SEO and JSON-LD", () => {
+    const entry = index.electricityTariffs.find(
+      (t) => t.retailerId === "lumisa" && t.tariffId === "lumisa-simple-24h",
+    );
+    expect(entry).toBeDefined();
+    if (!entry) return;
+
+    const esHtml = renderTariffPage(entry, index, "es", ASSETS);
+    const enHtml = renderTariffPage(entry, index, "en", ASSETS);
+
+    expect(esHtml).toContain(
+      '<link rel="canonical" href="https://modovalle.app/tarifas/luz/lumisa/lumisa-simple-24h/" />',
+    );
+    expect(esHtml).toContain(
+      '<link rel="alternate" hreflang="en" href="https://modovalle.app/en/tariffs/electricity/lumisa/lumisa-simple-24h/" />',
+    );
+    expect(esHtml).toContain(
+      '<link rel="alternate" hreflang="x-default" href="https://modovalle.app/tarifas/luz/lumisa/lumisa-simple-24h/" />',
+    );
+    expect(enHtml).toContain(
+      '<link rel="canonical" href="https://modovalle.app/en/tariffs/electricity/lumisa/lumisa-simple-24h/" />',
+    );
+    expect(esHtml.toLowerCase()).not.toContain("open source");
+    expect(esHtml.toLowerCase()).not.toContain("código abierto");
+
+    const ld = extractJsonLd(esHtml) as Record<string, unknown>[];
+    expect(ld).toHaveLength(2);
+    expect(ld[0]?.["@type"]).toBe("BreadcrumbList");
+    expect(ld[1]?.["@type"]).toBe("Product");
+    const offers = ld[1]?.offers as Record<string, unknown>;
+    expect(offers.priceCurrency).toBe("EUR");
+    expect(typeof offers.price).toBe("number");
+  });
+
+  it("renders 3-period + solar electricity tariff cleanly", () => {
+    const entry = index.electricityTariffs.find(
+      (t) => t.retailerId === "enerxia-galega-mais" && t.tariffId === "mais-estable",
+    );
+    expect(entry).toBeDefined();
+    if (!entry) return;
+    const esHtml = renderTariffPage(entry, index, "es", ASSETS);
+    expect(esHtml).toContain("Término de energía");
+    expect(esHtml).toContain("Término de potencia");
+    expect(esHtml).toContain("Excedentes solares");
+  });
+
+  it("renders indexed + dual bundle + fees electricity tariff and omits invented price in JSON-LD", () => {
+    const entry = index.electricityTariffs.find(
+      (t) => t.retailerId === "totalenergies-clientes" && t.tariffId === "plan-ahora-luz-gas",
+    );
+    expect(entry).toBeDefined();
+    if (!entry) return;
+    const esHtml = renderTariffPage(entry, index, "es", ASSETS);
+    expect(esHtml).toContain("Tarifa combinada luz + gas:");
+    expect(esHtml).toContain("Índice de referencia");
+    expect(esHtml).toContain("Cuotas");
+
+    const ld = extractJsonLd(esHtml) as Record<string, unknown>[];
+    const offers = ld[1]?.offers as Record<string, unknown>;
+    expect(offers.priceCurrency).toBe("EUR");
+    expect(offers.price).toBeUndefined();
+  });
+
+  it("renders regulated TUR gas tariff with RL.1-RL.3 toll table (ES + EN)", () => {
+    const entry = index.gasTariffs.find((t) => t.retailerId === "baser" && t.tariffId === "tur");
+    expect(entry).toBeDefined();
+    if (!entry) return;
+    const esHtml = renderTariffPage(entry, index, "es", ASSETS);
+    const enHtml = renderTariffPage(entry, index, "en", ASSETS);
+    expect(esHtml).toContain("RL.1");
+    expect(esHtml).toContain("RL.2");
+    expect(esHtml).toContain("RL.3");
+    expect(esHtml).toContain("Precios por peaje de acceso (RL.1 – RL.3)");
+    expect(enHtml).toContain("Prices by access toll (RL.1–RL.3)");
+    expect(esHtml).toContain(
+      '<link rel="canonical" href="https://modovalle.app/tarifas/gas/baser/tur/" />',
+    );
+    expect(enHtml).toContain(
+      '<link rel="canonical" href="https://modovalle.app/en/tariffs/gas/baser/tur/" />',
+    );
+  });
+
+  it("renders hubs and retailer index pages with internal links", () => {
+    const esHub = renderTariffsHub(index, "es", ASSETS);
+    const enHub = renderTariffsHub(index, "en", ASSETS);
+    const esElec = renderSupplyHub(index, "electricity", "es", ASSETS);
+    const esGas = renderSupplyHub(index, "gas", "es", ASSETS);
+    const retailer = index.retailersById.get("totalenergies-clientes");
+    expect(retailer).toBeDefined();
+    if (!retailer) return;
+    const esRet = renderRetailerPage(retailer, "es", ASSETS);
+
+    expect(esHub).toContain(hubPath("es", "electricity"));
+    expect(esHub).toContain(hubPath("es", "gas"));
+    expect(enHub).toContain(hubPath("en", "electricity"));
+    expect(esElec).toContain(retailerPath("es", "totalenergies-clientes"));
+    expect(esGas).toContain(tariffPath("es", "gas", "baser", "tur"));
+    expect(esRet).toContain("/tarifas/luz/totalenergies-clientes/plan-ahora-luz-gas/");
+    expect(extractJsonLd(esRet)).toHaveLength(1);
+  });
+
+  it("generates complete sitemap.xml and robots.txt", () => {
+    const xml = renderSitemapXml(index);
+    const robots = renderRobotsTxt();
+    const expectedCount =
+      (1 +
+        3 +
+        index.retailersWithTariffs.length +
+        index.electricityTariffs.length +
+        index.gasTariffs.length) *
+      2;
+    const locMatches = xml.match(/<loc>/g) ?? [];
+    expect(locMatches).toHaveLength(expectedCount);
+    expect(xml).toContain("<loc>https://modovalle.app/tarifas/luz/lumisa/lumisa-simple-24h/</loc>");
+    expect(xml).toContain("<loc>https://modovalle.app/en/tariffs/gas/baser/tur/</loc>");
+    expect(xml).toContain("<lastmod>");
+    expect(robots).toContain("User-agent: *");
+    expect(robots).toContain("Allow: /");
+    expect(robots).toContain("Sitemap: https://modovalle.app/sitemap.xml");
+  });
+});
+
+describe("tariff-notes.es.json integrity and enum leak audit", async () => {
+  const bundle = await loadRealBundle();
+  const index = buildCatalogIndex(bundle);
+  const dict = JSON.parse(
+    await readFile(resolve(import.meta.dirname, "../i18n/tariff-notes.es.json"), "utf8"),
+  ) as Record<string, string>;
+  const allRecords = [
+    ...(bundle.tariffs ?? []).map((t) => t.record),
+    ...(bundle.gas_tariffs ?? []).map((t) => t.record),
+  ];
+  const srcByHash = extractTranslatableStrings(allRecords);
+
+  it("preserves every numeric token and critical unit across all 1,343 Spanish translations", () => {
+    const numRe = /\b\d+(?:[.,]\d+)?\b/g;
+    const tokenRe =
+      /\b(?:RL\.[1-8]|2\.0TD|3\.0TD|6\.1TD|OMIE|MIBGAS|PVPC|TUR|CUPS|TED\/\d+\/\d+)\b/g;
+    const numErrors: string[] = [];
+    const unitErrors: string[] = [];
+
+    for (const [hash, en] of srcByHash.entries()) {
+      const es = dict[hash] ?? "";
+      const srcNums = (en.match(numRe) ?? []).map((n) => n.replace(",", ".")).sort();
+      const esNums = (es.match(numRe) ?? []).map((n) => n.replace(",", ".")).sort();
+      if (JSON.stringify(srcNums) !== JSON.stringify(esNums)) {
+        numErrors.push(hash);
+      }
+      if (/€\/kW\d|\bkW\d+\b/i.test(es)) {
+        unitErrors.push(hash);
+      }
+      for (const tok of new Set(en.match(tokenRe) ?? [])) {
+        if (!es.includes(tok)) {
+          unitErrors.push(`${hash}:${tok}`);
+        }
+      }
+    }
+
+    expect(numErrors).toEqual([]);
+    expect(unitErrors).toEqual([]);
+  });
+
+  it("contains zero broken machine-translation calques or artifacts across all entries", () => {
+    const forbidden: [string, RegExp][] = [
+      ["Tasa reglamentada/regulada", /\btasa (?:reglamentada|regulada)\b/i],
+      ["plazo fijo/variable", /\bplazo (?:fijo|variable)\b/i],
+      ["social bono", /\bsocial bono\b/i],
+      ["financiación social gratuita", /\bfinanciaci[oó]n social gratuita\b/i],
+      ["superávit", /\bsuper[aá]vit\b/i],
+      ["indizado", /\bindizad[oa]s?\b/i],
+      ["corrupted €/kW<digit>", /€\/kW\d/i],
+      ["Costo", /\bCosto\b/],
+      ["Pagina sin tilde", /\bPagina\b/],
+      ["precios lee", /\bprecios lee\b/i],
+      ["QTOK artifact", /QTOK/i],
+      ["Silencio pipe artifact", /\bSilencio\b/],
+      ["arancel calque", /\barancel(?:es)?\b/i],
+      ["ex-tax leftover", /\bex-tax\b/i],
+    ];
+
+    const hits: string[] = [];
+    for (const [hash, es] of Object.entries(dict)) {
+      for (const [label, re] of forbidden) {
+        if (re.test(es)) hits.push(`${hash}:${label}`);
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it("leaks zero raw English enum values across all 469 rendered tariff pages (ES and EN)", () => {
+    const leaked: string[] = [];
+    const rawEnumRe =
+      /\(other\)|>other<|>unknown<|eur_kw_day|eur_kw_month|eur_kw_year|eur_kw_no_period|eur_month|eur_day|eur_year|eur_kwh|energy_term|own_bands|p1p2p3|regulated_tur|time_of_use|flat_fee|not_published/;
+
+    for (const entry of [...index.electricityTariffs, ...index.gasTariffs]) {
+      for (const locale of ["es", "en"] as const) {
+        const html = renderTariffPage(entry, index, locale, ASSETS);
+        // Strip JSON-LD, source MCP snippet, and (for EN only) raw author review notes
+        const visible = html
+          .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "")
+          .replace(/<code>[\s\S]*?<\/code>/g, "")
+          .replace(/href="[^"]*"/g, "")
+          .replace(
+            locale === "en"
+              ? /<p class="mod-footnote"><strong>Review note:<\/strong>[\s\S]*?<\/p>/g
+              : /$^/,
+            "",
+          )
+          .replace(
+            locale === "en"
+              ? /<section class="mod-card"><h2>Price notes<\/h2>[\s\S]*?<\/section>/g
+              : /$^/,
+            "",
+          );
+        const cleaned =
+          locale === "en"
+            ? visible.replace(/<p class="cond-text"[^>]*>[\s\S]*?<\/p>/g, "")
+            : visible;
+        const m = rawEnumRe.exec(cleaned);
+        if (m) {
+          leaked.push(`${locale}:${entry.retailerId}/${entry.tariffId}:${m[0]}`);
+        }
+      }
+    }
+    expect(leaked).toEqual([]);
+  });
+});
