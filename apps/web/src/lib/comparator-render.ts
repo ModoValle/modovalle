@@ -15,6 +15,7 @@ import { escapeHtml } from "./html.js";
 import type { Locale } from "./i18n.js";
 import type { HydratedComparatorData } from "./comparator-catalog.js";
 import { retailerBadges } from "./retailer-scope.js";
+import { localizeSurplusNote } from "./surplus-notes.js";
 import {
   HOUSEHOLD_PRESETS,
   computeComparatorResults,
@@ -27,9 +28,11 @@ import {
 
 const INITIAL_LIMIT = 15;
 
-/** Presets shown for a mode: the solar preset only applies when electricity is compared. */
+/** Presets shown for a mode: solar presets only apply when electricity is compared. */
 export function visiblePresets(mode: ComparatorMode) {
-  return HOUSEHOLD_PRESETS.filter((p) => mode !== "gas" || p.id !== "solar");
+  return HOUSEHOLD_PRESETS.filter(
+    (p) => mode !== "gas" || (p.id !== "solar" && p.id !== "solar_battery"),
+  );
 }
 
 export function comparatorPath(locale: Locale): string {
@@ -182,8 +185,12 @@ function renderElectricityBreakdown(
   locale: Locale,
   includeTaxes: boolean,
   small = false,
+  surplusNote: string | null = null,
 ): string {
   const es = locale === "es";
+  const note = surplusNote
+    ? '<p class="cmp-bd-note">' + escapeHtml(localizeSurplusNote(surplusNote, locale)) + "</p>"
+    : "";
   const rows: [string, number][] = [
     [es ? "Potencia" : "Power", b.power_eur],
     [es ? "Energía" : "Energy", b.energy_eur],
@@ -208,7 +215,8 @@ function renderElectricityBreakdown(
           `<div><dt>${escapeHtml(k)}</dt><dd class="mono">${formatEur(v, locale)}</dd></div>`,
       )
       .join("") +
-    "</dl>"
+    "</dl>" +
+    note
   );
 }
 
@@ -583,7 +591,13 @@ export function renderComparatorResults(
       const diff = total - baseline;
       const bdHtml = isGas
         ? renderGasBreakdown(item.breakdown as GasCostBreakdown, locale, state.includeTaxes)
-        : renderElectricityBreakdown(item.breakdown as Breakdown, locale, state.includeTaxes);
+        : renderElectricityBreakdown(
+            item.breakdown as Breakdown,
+            locale,
+            state.includeTaxes,
+            false,
+            state.surplusKwh > 0 ? (item as EstimateResult).surplus_note : null,
+          );
       const bodyBd =
         i < 3
           ? bdHtml
@@ -591,7 +605,7 @@ export function renderComparatorResults(
       return `<article class="cmp-card${ranked && i === 0 ? " cmp-card-first" : ""}">
         <div class="cmp-card-top">
           <div>
-            <h3><span class="mono">#${i + 1}</span> ${escapeHtml(rName)}${item.brand ? ` · ${escapeHtml(item.brand)}` : ""}</h3>
+            <h3><span class="mono">#${i + 1}</span> ${escapeHtml(item.brand ?? rName)}</h3>
             <p class="cmp-sub">${escapeHtml(item.name ?? item.tariff_id)}</p>
             <p class="cmp-tags"><span class="tag">${escapeHtml(pricingLabel(item.pricing_type, locale))}</span><span class="tag">${escapeHtml(permLabel(item.permanence, item.permanence_months, locale))}</span>${badgesFor(item.retailer_id)}</p>
           </div>

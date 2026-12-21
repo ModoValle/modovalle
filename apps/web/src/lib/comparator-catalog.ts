@@ -6,6 +6,7 @@
 import {
   normaliseText,
   retailerDisplayName,
+  SOLAR_ADDON_NAME_RE,
   type CalculatorDataset,
   type CalculatorTariffEntry,
 } from "@modovalle/calculator/engine";
@@ -91,6 +92,23 @@ function pickBundle(bundle: unknown): Rec | undefined {
   return out;
 }
 
+/** Keeps only the solar add-on extras (name and cost) that the surplus credit reads. */
+function pickSolarExtras(extras: unknown): Rec[] | undefined {
+  if (!Array.isArray(extras)) return undefined;
+  const out: Rec[] = [];
+  for (const e of extras) {
+    const x = obj(e);
+    const name = str(x?.name);
+    if (!x || !name || !SOLAR_ADDON_NAME_RE.test(name)) continue;
+    const cost = obj(x.cost);
+    out.push({
+      name,
+      cost: cost ? { amount: cost.amount ?? null, text: cost.text ?? null } : null,
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 function pruneElectricityTariff(record: Rec): Rec {
   const out: Rec = {};
   for (const key of [
@@ -115,6 +133,8 @@ function pruneElectricityTariff(record: Rec): Rec {
   if (record.fees !== undefined) out.fees = pickFees(record.fees);
   const bundle = pickBundle(record.bundle);
   if (bundle !== undefined) out.bundle = bundle;
+  const extras = pickSolarExtras(record.extras);
+  if (extras !== undefined) out.extras = extras;
   return out;
 }
 
@@ -145,6 +165,19 @@ function pruneGasTariff(record: Rec): Rec {
   return out;
 }
 
+/** Tariff names and brands per retailer, used to spell commercial names correctly. */
+export function tariffNameHints(records: readonly Rec[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const r of records) {
+    const id = str(r.retailer_id);
+    if (!id) continue;
+    const list = out.get(id) ?? [];
+    for (const v of [str(r.name), str(r.brand)]) if (v) list.push(v);
+    out.set(id, list);
+  }
+  return out;
+}
+
 export function buildComparatorPayload(bundle: RawBundleInput): ComparatorPayload {
   const elec = bundle.tariffs ?? [];
   const gas = bundle.gas_tariffs ?? [];
@@ -158,6 +191,7 @@ export function buildComparatorPayload(bundle: RawBundleInput): ComparatorPayloa
     if (id) usedIds.add(id);
   }
 
+  const nameHints = tariffNameHints([...elec, ...gas].map((t) => t.record));
   const retailers: CompactRetailer[] = [];
   for (const item of bundle.retailers) {
     const rec = item.record;
@@ -166,7 +200,7 @@ export function buildComparatorPayload(bundle: RawBundleInput): ComparatorPayloa
     const compact: CompactRetailer = {
       id,
       name: str(rec.name) ?? id,
-      display_name: retailerDisplayName(rec, id),
+      display_name: retailerDisplayName(rec, id, nameHints.get(id)),
     };
     if (Array.isArray(rec.brands) && rec.brands.length > 0) {
       const brands = rec.brands

@@ -15,7 +15,7 @@ import { isRegionalOrLocal } from "./retailer-scope.js";
 
 export type ComparatorMode = "luz" | "gas" | "dual";
 export type UiTerritory = "peninsula" | "baleares" | "canarias" | "ceuta_melilla";
-export type PresetId = "flat" | "house" | "solar";
+export type PresetId = "flat" | "house" | "solar" | "solar_battery";
 
 export interface ComparatorState {
   mode: ComparatorMode;
@@ -66,8 +66,8 @@ export interface HouseholdPreset {
 export const HOUSEHOLD_PRESETS: readonly HouseholdPreset[] = [
   {
     id: "flat",
-    labelEs: "Piso 3.500 kWh",
-    labelEn: "Flat 3,500 kWh",
+    labelEs: "Piso",
+    labelEn: "Flat",
     patch: {
       powerP1: 4.6,
       powerP2: 4.6,
@@ -83,8 +83,8 @@ export const HOUSEHOLD_PRESETS: readonly HouseholdPreset[] = [
   },
   {
     id: "house",
-    labelEs: "Vivienda 5.000 kWh",
-    labelEn: "House 5,000 kWh",
+    labelEs: "Vivienda",
+    labelEn: "House",
     patch: {
       powerP1: 5.75,
       powerP2: 5.75,
@@ -100,8 +100,8 @@ export const HOUSEHOLD_PRESETS: readonly HouseholdPreset[] = [
   },
   {
     id: "solar",
-    labelEs: "Con solar",
-    labelEn: "With solar",
+    labelEs: "Solar",
+    labelEn: "Solar",
     patch: {
       powerP1: 4.6,
       powerP2: 4.6,
@@ -111,6 +111,23 @@ export const HOUSEHOLD_PRESETS: readonly HouseholdPreset[] = [
       pctP2: 25,
       pctP3: 55,
       surplusKwh: 1500,
+      annualGasKwh: 5000,
+      gasToll: "auto",
+    },
+  },
+  {
+    id: "solar_battery",
+    labelEs: "Solar + batería",
+    labelEn: "Solar + battery",
+    patch: {
+      powerP1: 5.5,
+      powerP2: 5.5,
+      annualElecKwh: 4500,
+      useSplit: true,
+      pctP1: 5,
+      pctP2: 15,
+      pctP3: 80,
+      surplusKwh: 600,
       annualGasKwh: 5000,
       gasToll: "auto",
     },

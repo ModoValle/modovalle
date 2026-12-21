@@ -9,6 +9,7 @@ import { STRINGS, localePath, type Locale } from "./i18n.js";
 import { escapeHtml } from "./html.js";
 import { renderSocialMeta } from "./social.js";
 import { translateNote } from "./tariff-i18n.js";
+import { tariffNameHints } from "./comparator-catalog.js";
 
 export const SITE_URL = "https://modovalle.app";
 const DATA_LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";
@@ -94,12 +95,15 @@ export function tariffPath(
 
 export function buildCatalogIndex(bundle: CatalogBundle): CatalogIndex {
   const retailersById = new Map<string, RetailerEntry>();
+  const nameHints = tariffNameHints(
+    [...(bundle.tariffs ?? []), ...(bundle.gas_tariffs ?? [])].map((t) => t.record),
+  );
   for (const { record } of bundle.retailers) {
     const id = str(record.id);
     if (!id) continue;
     retailersById.set(id, {
       id,
-      name: retailerDisplayName(record, id),
+      name: retailerDisplayName(record, id, nameHints.get(id)),
       legalName: str(record.name) ?? id,
       website: str(record.website),
       record,

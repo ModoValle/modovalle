@@ -289,8 +289,18 @@ describe("comparator HTML SEO, OG, hreflang, sitemap, and copy rules", () => {
 describe("comparator household presets per mode", () => {
   it("hides the solar preset in gas mode and shows it in electricity and dual modes", async () => {
     expect(visiblePresets("gas").map((p) => p.id)).toEqual(["flat", "house"]);
-    expect(visiblePresets("luz").map((p) => p.id)).toEqual(["flat", "house", "solar"]);
-    expect(visiblePresets("dual").map((p) => p.id)).toEqual(["flat", "house", "solar"]);
+    expect(visiblePresets("luz").map((p) => p.id)).toEqual([
+      "flat",
+      "house",
+      "solar",
+      "solar_battery",
+    ]);
+    expect(visiblePresets("dual").map((p) => p.id)).toEqual([
+      "flat",
+      "house",
+      "solar",
+      "solar_battery",
+    ]);
     const raw = await loadRawBundle();
     const hydrated = hydrateComparatorDataset(buildComparatorPayload(raw));
     const gasHtml = renderComparatorApp({ ...DEFAULT_STATE, mode: "gas" }, hydrated, "es");
@@ -358,5 +368,109 @@ describe("comparator national-first ordering", () => {
       expect(res.dualAll).toBeNull();
       expect(renderComparatorResults(state, h, "es")).not.toContain("cmp-regional");
     }
+  });
+});
+
+describe("free solar add-on surplus credit parity", () => {
+  const input = {
+    power_p1_kw: 6.6,
+    power_p2_kw: 6.6,
+    energy_p1_kwh: 400,
+    energy_p2_kwh: 1600,
+    energy_p3_kwh: 6000,
+    surplus_kwh: 500,
+    include_taxes: true,
+    territory: "peninsula_balears" as const,
+    limit: 500,
+  };
+
+  function nibaTres(out: ReturnType<typeof rankElectricityTariffs>) {
+    if (out.error) throw new Error(out.message);
+    const r = out.results.find((x) => x.retailer_id === "niba" && x.tariff_id === "niba-tres");
+    if (!r) throw new Error("niba-tres not ranked");
+    return r;
+  }
+
+  it("applies the free niba Solar add-on identically in MCP and client (500 kWh -> 30.00 EUR)", async () => {
+    const raw = await loadRawBundle();
+    const mcp = nibaTres(rankElectricityTariffs(input, buildDataset(raw)));
+    const client = nibaTres(
+      rankElectricityTariffs(input, hydrateComparatorDataset(buildComparatorPayload(raw)).dataset),
+    );
+    expect(mcp.breakdown.surplus_credit_eur).toBe(30);
+    expect(mcp.surplus_note).toBe("Includes optional free solar add-on.");
+    expect(client.breakdown).toEqual(mcp.breakdown);
+    expect(client.surplus_note).toBe(mcp.surplus_note);
+  });
+
+  it("never credits a paid or unknown-cost add-on, in MCP and client alike", async () => {
+    const raw = await loadRawBundle();
+    for (const [cost, note] of [
+      [
+        { amount: 2, unit: "EUR/month", includes_taxes: false, text: "2 EUR/month" },
+        "Surplus compensation needs a paid optional add-on; no credit applied.",
+      ],
+      [
+        { amount: null, unit: "unknown", includes_taxes: null, text: "not published" },
+        "Surplus compensation is an optional add-on with unpublished cost; no credit applied.",
+      ],
+    ] as const) {
+      const patched = structuredClone(raw);
+      for (const t of patched.tariffs ?? []) {
+        const rec = t.record as Record<string, unknown>;
+        if (rec.retailer_id === "niba") {
+          rec.extras = [{ name: "niba Solar surplus add-on", cost, kind: "other" }];
+        }
+      }
+      const mcp = nibaTres(rankElectricityTariffs(input, buildDataset(patched)));
+      const client = nibaTres(
+        rankElectricityTariffs(
+          input,
+          hydrateComparatorDataset(buildComparatorPayload(patched)).dataset,
+        ),
+      );
+      expect(mcp.breakdown.surplus_credit_eur).toBe(0);
+      expect(mcp.surplus_note).toBe(note);
+      expect(client.breakdown).toEqual(mcp.breakdown);
+      expect(client.surplus_note).toBe(mcp.surplus_note);
+    }
+  });
+});
+
+describe("comparator cards: commercial names and surplus notes", () => {
+  const state = {
+    ...DEFAULT_STATE,
+    powerP1: 6.6,
+    powerP2: 6.6,
+    annualElecKwh: 8000,
+    pctP1: 5,
+    pctP2: 20,
+    pctP3: 75,
+    surplusKwh: 500,
+    noPermanence: true,
+    nationalOnly: true,
+  };
+
+  it("titles cards with the commercial brand and localizes surplus notes", async () => {
+    const h = hydrateComparatorDataset(buildComparatorPayload(await loadRawBundle()));
+    const es = renderComparatorResults(state, h, "es", true);
+    const en = renderComparatorResults(state, h, "en", true);
+    expect(h.displayNames.get("niba")).toBe("niba");
+    expect(es).toMatch(/<\/span> niba<\/h3>/);
+    expect(es).toMatch(/<\/span> Lucera<\/h3>/);
+    expect(es).not.toContain("Fastlight");
+    expect(es).not.toMatch(/ · Lucera<\/h3>/);
+    expect(es).toContain("Incluye el servicio opcional gratuito de compensación de excedentes.");
+    expect(en).toContain("Includes optional free solar add-on.");
+    expect(es).not.toContain("no credit applied");
+    expect(es).not.toContain("Includes optional free solar add-on.");
+    expect(es).toContain("-30,00");
+  });
+
+  it("shows no surplus note without solar", async () => {
+    const h = hydrateComparatorDataset(buildComparatorPayload(await loadRawBundle()));
+    expect(renderComparatorResults({ ...state, surplusKwh: 0 }, h, "es", true)).not.toContain(
+      "cmp-bd-note",
+    );
   });
 });

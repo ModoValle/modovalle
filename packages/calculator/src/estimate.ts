@@ -231,6 +231,37 @@ interface SurplusOutcome {
   note: string | null;
 }
 
+/** Matches the name of an extra that is the retailer's solar surplus add-on. */
+export const SOLAR_ADDON_NAME_RE = /solar|surplus|excedent|autoconsumo/i;
+
+const FREE_TEXT_RE = /^\s*(?:free|gratis|gratuit[oa]|sin coste)\b/i;
+
+/**
+ * Cost of the optional solar surplus add-on, read strictly from "extras":
+ * "free" only when every matching extra is explicitly free (amount 0, or no amount
+ * and a cost text that starts with "free"/"gratis"); "paid" when any has a positive
+ * amount; otherwise "unknown".
+ */
+export function solarAddonCost(record: Rec): "free" | "paid" | "unknown" {
+  const extras = Array.isArray(record.extras) ? record.extras : [];
+  const matching = extras
+    .map((e) => obj(e))
+    .filter(
+      (e): e is Rec => e !== null && typeof e.name === "string" && SOLAR_ADDON_NAME_RE.test(e.name),
+    );
+  if (matching.length === 0) return "unknown";
+  let allFree = true;
+  for (const e of matching) {
+    const cost = obj(e.cost);
+    const amount = cost?.amount;
+    if (finite(amount) && amount > 0) return "paid";
+    const text = typeof cost?.text === "string" ? cost.text : "";
+    const free = (finite(amount) && amount === 0) || (amount == null && FREE_TEXT_RE.test(text));
+    if (!free) allFree = false;
+  }
+  return allFree ? "free" : "unknown";
+}
+
 function surplusCredit(record: Rec, surplusKwh: number, energyEur: number): SurplusOutcome {
   if (surplusKwh <= 0) return { credit: 0, note: null };
   const s = obj(record.surplus_compensation);
@@ -238,8 +269,21 @@ function surplusCredit(record: Rec, surplusKwh: number, energyEur: number): Surp
     return { credit: 0, note: "Surplus compensation not published; no credit applied." };
   }
   const availability = obj(s.availability);
-  if (availability !== null && availability.mode === "addon") {
-    return { credit: 0, note: "Surplus compensation is an optional add-on; no credit applied." };
+  const isAddon = availability !== null && availability.mode === "addon";
+  if (isAddon) {
+    const addonCost = solarAddonCost(record);
+    if (addonCost === "paid") {
+      return {
+        credit: 0,
+        note: "Surplus compensation needs a paid optional add-on; no credit applied.",
+      };
+    }
+    if (addonCost === "unknown") {
+      return {
+        credit: 0,
+        note: "Surplus compensation is an optional add-on with unpublished cost; no credit applied.",
+      };
+    }
   }
   if (s.offered === false || s.type === "none") {
     return { credit: 0, note: "No surplus compensation; no credit applied." };
@@ -258,6 +302,7 @@ function surplusCredit(record: Rec, surplusKwh: number, energyEur: number): Surp
   const credit = Math.min(energyEur, raw);
   const cap = typeof s.cap === "string" ? s.cap : null;
   const notes: string[] = [];
+  if (isAddon) notes.push("Includes optional free solar add-on.");
   if (credit < raw) notes.push("Surplus credit capped at the energy term.");
   if (cap !== null && cap !== "energy_term") {
     notes.push("Published compensation cap is '" + cap + "'; credit capped at the energy term.");
