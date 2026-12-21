@@ -40,7 +40,7 @@ export interface Strings {
 
 const es: Strings = {
   htmlLang: "es",
-  title: "modovalle · datos de comercializadoras de luz y gas",
+  title: "Modo Valle · datos de comercializadoras de luz y gas",
   metaDescription:
     "modovalle recoge datos sobre las comercializadoras de luz y gas domésticas en España. Es gratis y cualquiera puede colaborar.",
   skip: "Saltar al contenido",
@@ -79,7 +79,7 @@ const es: Strings = {
 
 const en: Strings = {
   htmlLang: "en",
-  title: "modovalle · electricity and gas retailer data",
+  title: "Modo Valle · electricity and gas retailer data",
   metaDescription:
     "modovalle collects data on Spanish household electricity and gas retailers. It is free and anyone can contribute.",
   skip: "Skip to content",

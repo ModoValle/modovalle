@@ -1,5 +1,7 @@
 /** Build-time rendering of the full page for one locale. */
 import { LOCALES, STRINGS, localePath, type Locale } from "./i18n.js";
+import { escapeHtml } from "./html.js";
+import { renderSocialMeta } from "./social.js";
 import { countReviewed, DATA_REPO_URL, type LoadResult } from "./retailers.js";
 
 const DATA_LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";
@@ -17,14 +19,7 @@ function renderMcp(locale: Locale): string {
   return `<p class="mcp-line">${t.mcpLine} <span class="mcp-endpoint"><code class="mcp-url">${MCP_URL}</code><button type="button" class="copy-button" data-copy="${MCP_URL}" data-copied="${escapeHtml(t.copiedMcpUrl)}" data-failed="${escapeHtml(t.copyFailedMcpUrl)}" aria-label="${escapeHtml(t.copyMcpUrl)}" title="${escapeHtml(t.copyMcpUrl)}" hidden>${COPY_ICON}${CHECK_ICON}</button></span><span class="visually-hidden copy-status" role="status" aria-live="polite"></span></p>`;
 }
 
-export function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
+export { escapeHtml } from "./html.js";
 
 /** The data sentence, with the reviewed count when the data was loaded. */
 export function dataSentence(result: LoadResult, locale: Locale): string {
@@ -95,7 +90,7 @@ export function renderPage(locale: Locale, result: LoadResult): string {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${t.title}</title>
     <meta name="description" content="${escapeHtml(t.metaDescription)}" />
-    <meta name="twitter:site" content="${X_ACCOUNT_HANDLE}" />
+    ${renderSocialMeta({ locale, title: t.title, description: t.metaDescription, url: "https://modovalle.app" + home })}
     <link rel="canonical" href="https://modovalle.app${home}" />
     ${alternates}
     <link rel="alternate" hreflang="x-default" href="/" />

@@ -5,7 +5,8 @@
  */
 import { DATA_REPO_URL } from "./retailers.js";
 import { STRINGS, localePath, type Locale } from "./i18n.js";
-import { escapeHtml } from "./page.js";
+import { escapeHtml } from "./html.js";
+import { renderSocialMeta } from "./social.js";
 import { translateNote } from "./tariff-i18n.js";
 
 export const SITE_URL = "https://modovalle.app";
@@ -35,7 +36,10 @@ export interface TariffEntry {
 
 export interface RetailerEntry {
   id: string;
+  /** Commercial display name (see retailerDisplayName). */
   name: string;
+  /** Registered legal name as published in ModoValle/data. */
+  legalName: string;
   website: string | null;
   record: Rec;
   electricityTariffs: TariffEntry[];
@@ -62,6 +66,100 @@ function str(v: unknown): string | null {
 function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
+
+const LEGAL_SUFFIX_RE =
+  /[\s,]+(?:S\.?\s?L\.?\s?U\.?|S\.?\s?A\.?\s?U\.?|S\.?\s?L\.?\s?L\.?|S\.?\s?R\.?\s?L\.?|S\.?\s?C\.?\s?C\.?\s?L\.?|S\.?\s?C\.?\s?V\.?|S\.?\s?C\.?\s?L\.?|S\.?\s?L\.?|S\.?\s?A\.?|S\.?\s?C\.?|S\.?\s?COOP\.?(?:\s?V\.?|\s?AND\.?|\s?GALEGA)?|SOC(?:IEDAD)?\.?\s?COOP(?:ERATIVA)?\.?(?:\s?\w+\.?)?|COOP\.?\s?V\.?|UNIPERSONAL)\.?\s*$/i;
+const LOWER_WORDS = new Set(["de", "del", "la", "las", "el", "los", "y", "e", "i", "en", "a"]);
+
+function deaccent(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function stripLegalSuffix(name: string): string {
+  let out = name.trim();
+  for (let i = 0; i < 3; i += 1) {
+    const next = out
+      .replace(/[\s,-]+$/, "")
+      .replace(LEGAL_SUFFIX_RE, "")
+      .trim();
+    if (next === out || next === "") break;
+    out = next;
+  }
+  return out.replace(/[\s,]+$/, "");
+}
+
+function titleCaseWord(word: string, first: boolean): string {
+  const raw = word.toLocaleLowerCase("es");
+  const lower = ACCENT_MAP.get(raw) ?? raw;
+  if (!first && LOWER_WORDS.has(lower)) return lower;
+  return lower.charAt(0).toLocaleUpperCase("es") + lower.slice(1);
+}
+
+function titleCase(text: string): string {
+  return text
+    .split(/(\s+|-)/)
+    .map((part, idx) => (/^\s+$|^-$/.test(part) ? part : titleCaseWord(part, idx === 0)))
+    .join("");
+}
+
+/**
+ * Commercial display name for a retailer. ModoValle/data stores the registered legal
+ * name in `name` (often in capitals with a company-type suffix). The display name is,
+ * in order: the only listed brand, the brand implied by the retailer id when it differs
+ * from the legal name, or the legal name without its suffix in title case.
+ */
+export function retailerDisplayName(record: Rec, id: string): string {
+  const legal = str(record.name) ?? id;
+  const brands = Array.isArray(record.brands)
+    ? record.brands.map((b) => str(obj(b)?.name)).filter((b): b is string => b !== null)
+    : [];
+  if (brands.length === 1 && brands[0]) return brands[0];
+
+  const base = stripLegalSuffix(legal);
+  const isShouting = base === base.toLocaleUpperCase("es") && /[A-ZÁÉÍÓÚÑ]{3}/.test(base);
+  const pretty = isShouting ? titleCase(base) : base;
+
+  const slugWords = id.split("-").filter(Boolean);
+  const legalSlug = deaccent(base)
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  const idLooksLikeBrand =
+    slugWords.length >= 2 &&
+    !legalSlug.startsWith(id) &&
+    !id.startsWith(legalSlug) &&
+    !legalSlug.includes(id) &&
+    !/-(?:clientes|comercializadora|comercializacion|sl|sa|slu|sau|coop|\d+)$/.test(id);
+  if (!idLooksLikeBrand) return pretty;
+
+  // Restore accents from the legal name and common Spanish energy words.
+  const accents = new Map<string, string>([...COMMON_ACCENTS]);
+  for (const w of base.split(/[^\p{L}\p{N}]+/u)) {
+    if (w && /[^ -~]/.test(w)) accents.set(deaccent(w), w.toLocaleLowerCase("es"));
+  }
+  return slugWords.map((w, idx) => titleCaseWord(accents.get(w) ?? w, idx === 0)).join(" ");
+}
+
+const COMMON_ACCENTS: readonly [string, string][] = [
+  ["energia", "energía"],
+  ["electrica", "eléctrica"],
+  ["electrico", "eléctrico"],
+  ["electricas", "eléctricas"],
+  ["hidroelectrica", "hidroeléctrica"],
+  ["comercializacion", "comercialización"],
+  ["iberica", "ibérica"],
+  ["energetica", "energética"],
+  ["energeticas", "energéticas"],
+  ["solucion", "solución"],
+  ["informacion", "información"],
+  ["compania", "compañía"],
+  ["compañia", "compañía"],
+  ["energias", "energías"],
+  ["electricas", "eléctricas"],
+];
+const ACCENT_MAP = new Map(COMMON_ACCENTS);
 
 export function hubPath(locale: Locale, supply?: Supply): string {
   if (locale === "es") {
@@ -92,7 +190,8 @@ export function buildCatalogIndex(bundle: CatalogBundle): CatalogIndex {
     if (!id) continue;
     retailersById.set(id, {
       id,
-      name: str(record.name) ?? id,
+      name: retailerDisplayName(record, id),
+      legalName: str(record.name) ?? id,
       website: str(record.website),
       record,
       electricityTariffs: [],
@@ -235,6 +334,13 @@ function taxBasisLabel(t: Rec, locale: Locale): string {
   return "Tax basis not stated";
 }
 
+/** Lock-in fragment for meta descriptions, or null when lock-in is not published. */
+function lockInSnippet(t: Rec, locale: Locale): string | null {
+  const perm = obj(t.lock_in)?.permanence;
+  if (perm !== true && perm !== false) return null;
+  return lockInLabel(t, locale).toLowerCase();
+}
+
 function lockInLabel(t: Rec, locale: Locale): string {
   const l = obj(t.lock_in);
   const perm = l?.permanence;
@@ -303,7 +409,7 @@ function renderCatalogShell(opts: PageShellOpts): string {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${escapeHtml(opts.title)}</title>
     <meta name="description" content="${escapeHtml(opts.description)}" />
-    <meta name="twitter:site" content="${X_ACCOUNT_HANDLE}" />
+    ${renderSocialMeta({ locale: opts.locale, title: opts.title, description: opts.description, url: canonicalUrl })}
     <link rel="canonical" href="${canonicalUrl}" />
     <link rel="alternate" hreflang="es" href="${esUrl}" />
     <link rel="alternate" hreflang="en" href="${enUrl}" />
@@ -962,12 +1068,14 @@ export function renderTariffPage(
 
   const checkedDate = str(t.checked_at);
   const title = es
-    ? `${entry.name} de ${retailerName} (${supplyLabel}) · modovalle`
-    : `${entry.name} by ${retailerName} (${supplyLabel}) · modovalle`;
+    ? `${entry.name} de ${retailerName} (${supplyLabel}) · Modo Valle`
+    : `${entry.name} by ${retailerName} (${supplyLabel}) · Modo Valle`;
+  const lockSnippet = lockInSnippet(t, locale);
+  const lockFragment = lockSnippet ? `, ${lockSnippet}` : "";
   const priceSnippet = supplyPart.headlinePrice ? ` ${supplyPart.headlinePrice}, ` : " ";
   const description = es
-    ? `Tarifa de ${supplyLabel.toLowerCase()} ${entry.name} de ${retailerName}:${priceSnippet}${pricingLabel(t, locale)}, ${lockInLabel(t, locale).toLowerCase()}. Datos revisados el ${fmtDate(checkedDate, locale)}.`
-    : `${supplyLabel} tariff ${entry.name} by ${retailerName}:${priceSnippet}${pricingLabel(t, locale)}, ${lockInLabel(t, locale).toLowerCase()}. Checked on ${fmtDate(checkedDate, locale)}.`;
+    ? `Tarifa de ${supplyLabel.toLowerCase()} ${entry.name} de ${retailerName}:${priceSnippet}${pricingLabel(t, locale)}${lockFragment}.${checkedDate ? ` Datos revisados el ${fmtDate(checkedDate, locale)}.` : ""}`
+    : `${supplyLabel} tariff ${entry.name} by ${retailerName}:${priceSnippet}${pricingLabel(t, locale)}${lockFragment}.${checkedDate ? ` Checked on ${fmtDate(checkedDate, locale)}.` : ""}`;
 
   const productLd: Rec = {
     "@context": "https://schema.org",
@@ -1032,6 +1140,7 @@ export function renderRetailerPage(
   const mainHtml = `      <p class="breadcrumb"><a href="${localePath(locale)}">Modo Valle</a><span>/</span><a href="${hubPath(locale)}">${es ? "Tarifas" : "Tariffs"}</a><span>/</span>${escapeHtml(retailer.name)}</p>
       <div class="tariff-hero">
         <h1 class="tariff-title">${escapeHtml(retailer.name)}</h1>
+        ${retailer.legalName !== retailer.name ? `<p class="tariff-retailer">${es ? "Razón social" : "Legal name"}: ${escapeHtml(retailer.legalName)}</p>` : ""}
         <p class="tariff-retailer">${
           es
             ? `${total} ${total === 1 ? "tarifa publicada" : "tarifas publicadas"} (${retailer.electricityTariffs.length} de luz, ${retailer.gasTariffs.length} de gas).`
@@ -1043,8 +1152,8 @@ export function renderRetailerPage(
       <p class="mod-footnote"><a href="${hubPath(locale)}">${es ? "← Volver al catálogo de tarifas" : "← Back to tariff directory"}</a></p>`;
 
   const title = es
-    ? `Tarifas de ${retailer.name} (luz y gas) · modovalle`
-    : `${retailer.name} electricity and gas tariffs · modovalle`;
+    ? `Tarifas de ${retailer.name} (luz y gas) · Modo Valle`
+    : `${retailer.name} electricity and gas tariffs · Modo Valle`;
   const description = es
     ? `Todas las tarifas domésticas de luz y gas publicadas por ${retailer.name} en España: ${retailer.electricityTariffs.length} de luz y ${retailer.gasTariffs.length} de gas.`
     : `All published Spanish household electricity and gas tariffs from ${retailer.name}: ${retailer.electricityTariffs.length} electricity and ${retailer.gasTariffs.length} gas.`;
@@ -1111,8 +1220,8 @@ export function renderTariffsHub(index: CatalogIndex, locale: Locale, assetsHtml
   return renderCatalogShell({
     locale,
     title: es
-      ? "Catálogo de tarifas de luz y gas · modovalle"
-      : "Electricity and gas tariff directory · modovalle",
+      ? "Catálogo de tarifas de luz y gas · Modo Valle"
+      : "Electricity and gas tariff directory · Modo Valle",
     description: es
       ? `Consulta ${index.electricityTariffs.length} tarifas de luz y ${index.gasTariffs.length} de gas en España, organizadas por comercializadora, con datos verificados.`
       : `Browse ${index.electricityTariffs.length} electricity tariffs and ${index.gasTariffs.length} gas tariffs in Spain, grouped by retailer, with verified data.`,
@@ -1181,7 +1290,7 @@ export function renderSupplyHub(
 
   return renderCatalogShell({
     locale,
-    title: `${supplyTitle} · modovalle`,
+    title: `${supplyTitle} · Modo Valle`,
     description: es
       ? `Listado completo de ${list.length} ${supply === "electricity" ? "tarifas de luz" : "tarifas de gas"} domésticas en España con precios revisados.`
       : `Complete directory of ${list.length} Spanish household ${supply} tariffs with verified prices.`,
