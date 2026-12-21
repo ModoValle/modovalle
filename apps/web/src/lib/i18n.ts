@@ -20,6 +20,7 @@ export interface Strings {
   dataLineActiveCountOne: string;
   /** Tariff counts sentence: {e} electricity tariffs and {g} gas tariffs. */
   tariffsLine: string;
+  catalogLink: string;
   freeLine: string;
   contributeBefore: string;
   contributeData: string;
@@ -57,6 +58,7 @@ const es: Strings = {
     "modovalle recoge datos sobre las comercializadoras de luz y gas domésticas en España: hemos revisado 1 comercializadora activa del censo de la CNMC.",
   tariffsLine:
     "También recogemos {e} tarifas de luz y {g} de gas, del mercado libre y reguladas (PVPC y TUR).",
+  catalogLink: "Ver catálogo de tarifas",
   freeLine: "Es gratis.",
   contributeBefore: "Puedes colaborar: los datos están en ",
   contributeData: "ModoValle/data",
@@ -95,6 +97,7 @@ const en: Strings = {
     "modovalle collects data on Spanish household electricity and gas retailers: we have reviewed 1 active retailer from the CNMC census.",
   tariffsLine:
     "We also collect {e} electricity tariffs and {g} gas tariffs, free-market and regulated (PVPC and TUR).",
+  catalogLink: "Browse tariff directory",
   freeLine: "It is free.",
   contributeBefore: "You can contribute: the data lives in ",
   contributeData: "ModoValle/data",

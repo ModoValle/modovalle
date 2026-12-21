@@ -1,9 +1,22 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import type { Locale } from "./src/lib/i18n.js";
 import { renderPage } from "./src/lib/page.js";
 import { renderLlmsTxt, type LlmsBundle } from "./src/lib/llms.js";
+import {
+  buildCatalogIndex,
+  hubPath,
+  renderRetailerPage,
+  renderRobotsTxt,
+  renderSitemapXml,
+  renderSupplyHub,
+  renderTariffPage,
+  renderTariffsHub,
+  retailerPath,
+  tariffPath,
+  type CatalogBundle,
+} from "./src/lib/catalog.js";
 import { normaliseRetailer, type LoadResult, type RawRetailer } from "./src/lib/retailers.js";
 
 const PLACEHOLDER = "<!-- page -->";
@@ -158,9 +171,83 @@ function llmsPlugin(): Plugin {
   };
 }
 
+async function writeStaticPage(outDir: string, urlPath: string, html: string): Promise<void> {
+  const rel = urlPath.replace(/^\/+/, "");
+  const file = resolve(outDir, rel, "index.html");
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, html);
+}
+
+/**
+ * Generates all static tariff SEO pages, retailer pages, supply hubs,
+ * sitemap.xml, and robots.txt in dist/ using the bundled CSS asset.
+ */
+function catalogPlugin(): Plugin {
+  let outDir = "dist";
+  return {
+    name: "modovalle-catalog",
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    async closeBundle() {
+      if (this.environment && this.environment.name !== "client") return;
+      const started = Date.now();
+      const bundle = (await readBundleFile()) as unknown as CatalogBundle;
+      const index = buildCatalogIndex(bundle);
+      const indexHtml = await readFile(resolve(outDir, "index.html"), "utf8");
+      const cssTags = indexHtml.match(/<link\b[^>]*\brel="stylesheet"[^>]*>/g) ?? [];
+      const assetsHtml = cssTags.join("\n    ");
+
+      const pages: { urlPath: string; html: string }[] = [];
+      for (const locale of ["es", "en"] as const) {
+        pages.push(
+          { urlPath: hubPath(locale), html: renderTariffsHub(index, locale, assetsHtml) },
+          {
+            urlPath: hubPath(locale, "electricity"),
+            html: renderSupplyHub(index, "electricity", locale, assetsHtml),
+          },
+          {
+            urlPath: hubPath(locale, "gas"),
+            html: renderSupplyHub(index, "gas", locale, assetsHtml),
+          },
+        );
+        for (const retailer of index.retailersWithTariffs) {
+          pages.push({
+            urlPath: retailerPath(locale, retailer.id),
+            html: renderRetailerPage(retailer, locale, assetsHtml),
+          });
+        }
+        for (const tariff of [...index.electricityTariffs, ...index.gasTariffs]) {
+          pages.push({
+            urlPath: tariffPath(locale, tariff.supply, tariff.retailerId, tariff.tariffId),
+            html: renderTariffPage(tariff, index, locale, assetsHtml),
+          });
+        }
+      }
+
+      // Write in batches of 64 to avoid fd exhaustion.
+      for (let i = 0; i < pages.length; i += 64) {
+        await Promise.all(
+          pages.slice(i, i + 64).map((p) => writeStaticPage(outDir, p.urlPath, p.html)),
+        );
+      }
+
+      await Promise.all([
+        writeFile(resolve(outDir, "sitemap.xml"), renderSitemapXml(index)),
+        writeFile(resolve(outDir, "robots.txt"), renderRobotsTxt()),
+      ]);
+
+      const ms = Date.now() - started;
+      console.log(
+        `[modovalle-web] catalog: emitted ${pages.length} static pages + sitemap.xml + robots.txt in ${ms}ms`,
+      );
+    },
+  };
+}
+
 export default defineConfig({
   appType: "mpa",
-  plugins: [pagesPlugin(), llmsPlugin()],
+  plugins: [pagesPlugin(), llmsPlugin(), catalogPlugin()],
   build: {
     outDir: "dist",
     sourcemap: false,

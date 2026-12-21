@@ -203,7 +203,9 @@ describe("tariffsSentence", () => {
   it("is rendered on the page as its own point", () => {
     for (const locale of ["es", "en"] as const) {
       const html = renderPage(locale, loaded);
-      expect(html).toContain("<li><p>" + (tariffsSentence(loaded, locale) ?? "") + "</p></li>");
+      const href = locale === "es" ? "/tarifas/" : "/en/tariffs/";
+      expect(html).toContain("<li><p>" + (tariffsSentence(loaded, locale) ?? ""));
+      expect(html).toContain(`<a href="${href}">`);
     }
   });
 });

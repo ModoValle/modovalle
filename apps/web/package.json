@@ -7,7 +7,8 @@
     "dev": "pnpm --filter @modovalle/mcp bundle:data && vite",
     "build": "pnpm --filter @modovalle/mcp bundle:data && vite build && pnpm --filter @modovalle/mcp build:vercel",
     "preview": "vite preview",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check:translations": "tsx scripts/check-translations.ts"
   },
   "devDependencies": {
     "vite": "^8.4.4"
