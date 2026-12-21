@@ -31,6 +31,70 @@ describe("Retailer schema", () => {
     });
   });
 
+  it("validates contact and social at the top level and in brands[] alongside commercial_name", () => {
+    const withAll = {
+      ...exampleRetailer,
+      commercial_name: "Ejemplo Energía",
+      contact: { email: "clientes@example.com" },
+      social: { x: "@EjemploES" },
+      brands: [
+        {
+          name: "Marca Dos",
+          website: "https://marca-dos.example/",
+          contact: { email: "hola@marca-dos.example" },
+          social: { x: "@MarcaDos_ES" },
+        },
+        { name: "Marca Tres", website: null, contact: null, social: { x: null } },
+      ],
+    };
+    expect(Retailer.safeParse(withAll).success).toBe(true);
+    expect(Retailer.safeParse({ ...withAll, contact: null, social: null }).success).toBe(true);
+    expect(Retailer.safeParse({ ...withAll, contact: { email: "not-an-email" } }).success).toBe(
+      false,
+    );
+    expect(Retailer.safeParse({ ...withAll, social: { x: "EjemploES" } }).success).toBe(false);
+    expect(
+      Retailer.safeParse({ ...withAll, social: { x: "@this_handle_is_too_long" } }).success,
+    ).toBe(false);
+    expect(Retailer.safeParse({ ...withAll, contact: { email: null, phone: "1" } }).success).toBe(
+      false,
+    );
+    const badBrand = { ...withAll, brands: [{ name: "B", website: null, social: { x: "nope" } }] };
+    expect(Retailer.safeParse(badBrand).success).toBe(false);
+
+    const json = buildJsonSchemas()["retailer.schema.json"] as {
+      properties: Record<string, { items?: { properties: Record<string, unknown> } }>;
+      required?: string[];
+    };
+    for (const key of ["contact", "social"]) {
+      expect(json.required ?? []).not.toContain(key);
+      expect(json.properties.brands?.items?.properties[key]).toEqual(json.properties[key]);
+    }
+    expect(json.properties.contact).toMatchObject({
+      anyOf: [
+        {
+          type: "object",
+          additionalProperties: false,
+          properties: { email: { anyOf: [{ type: "string", format: "email" }, { type: "null" }] } },
+        },
+        { type: "null" },
+      ],
+    });
+    expect(JSON.stringify(json.properties.contact)).not.toContain('"pattern"');
+    expect(json.properties.social).toMatchObject({
+      anyOf: [
+        {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            x: { anyOf: [{ type: "string", pattern: "^@[A-Za-z0-9_]{1,15}$" }, { type: "null" }] },
+          },
+        },
+        { type: "null" },
+      ],
+    });
+  });
+
   it("keeps unknown CNMC scope codes and malformed values raw", () => {
     const parsed = Retailer.parse({
       ...exampleRetailer,
@@ -598,6 +662,8 @@ describe("multi-brand retailers", () => {
       "electricity_prices_url",
       "gas_prices_url",
       "prices_url",
+      "contact",
+      "social",
     ]);
   });
 

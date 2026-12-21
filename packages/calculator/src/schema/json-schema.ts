@@ -9,7 +9,15 @@ export const SCHEMA_BASE_URL = "https://raw.githubusercontent.com/ModoValle/data
 type JsonSchema = Record<string, unknown>;
 
 function toJson(schema: z.ZodType, id: string, title: string): JsonSchema {
-  const json = z.toJSONSchema(schema, { target: "draft-2020-12", io: "input" }) as JsonSchema;
+  const json = z.toJSONSchema(schema, {
+    target: "draft-2020-12",
+    io: "input",
+    // Emails are described by "format": "email" only, as in ModoValle/data, without
+    // Zod's internal regex as an extra "pattern".
+    override: (ctx) => {
+      if (ctx.jsonSchema.format === "email") delete ctx.jsonSchema.pattern;
+    },
+  }) as JsonSchema;
   const { $schema, ...rest } = json;
   return { $schema, $id: `${SCHEMA_BASE_URL}/${id}`, title, ...rest };
 }

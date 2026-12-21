@@ -220,6 +220,8 @@ export function searchRetailers(args: SearchArgs, ds: Dataset = getDataset()) {
         electricity: energySummary(r.record, "electricity"),
         gas: energySummary(r.record, "gas"),
         website: r.record.website ?? null,
+        contact: r.record.contact ?? null,
+        social: r.record.social ?? null,
         brands: r.record.brands ?? null,
         ...sourceOf(r),
       };
