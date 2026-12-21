@@ -80,7 +80,7 @@ function titleCase(text: string): string {
 /**
  * Commercial display name for a retailer. ModoValle/data stores the registered legal
  * name in `name` (often in capitals with a company-type suffix). The display name is,
- * in order: the only listed brand, the brand implied by the retailer id when it differs
+ * in order: `commercial_name`, the only listed brand, the brand implied by the retailer id when it differs
  * from the legal name (including a single-word id that matches the website domain),
  * or the legal name without its suffix in title case.
  */
@@ -95,6 +95,9 @@ export function retailerDisplayName(
   id: string,
   nameHints: readonly string[] = [],
 ): string {
+  const commercial = str(record.commercial_name);
+  if (commercial !== null) return commercial;
+
   const legal = str(record.name) ?? id;
   const brands = Array.isArray(record.brands)
     ? record.brands.map((b) => str(obj(b)?.name)).filter((b): b is string => b !== null)

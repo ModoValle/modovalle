@@ -42,6 +42,7 @@ export interface RetailerEntry {
   name: string;
   /** Registered legal name as published in ModoValle/data. */
   legalName: string;
+  taxId: string | null;
   website: string | null;
   record: Rec;
   electricityTariffs: TariffEntry[];
@@ -105,6 +106,7 @@ export function buildCatalogIndex(bundle: CatalogBundle): CatalogIndex {
       id,
       name: retailerDisplayName(record, id, nameHints.get(id)),
       legalName: str(record.name) ?? id,
+      taxId: str(record.tax_id),
       website: str(record.website),
       record,
       electricityTariffs: [],
@@ -971,10 +973,11 @@ export function renderTariffPage(
       .join("") +
     "</div>";
 
+  const displayBrand = entry.brand ?? retailerName;
   const mainHtml = `      <p class="breadcrumb"><a href="${localePath(locale)}">Modo Valle</a><span>/</span><a href="${hubPath(locale, entry.supply)}">${supplyLabel}</a><span>/</span><a href="${retailerPath(locale, entry.retailerId)}">${escapeHtml(retailerName)}</a></p>
       <div class="tariff-hero">
         <h1 class="tariff-title">${escapeHtml(entry.name)}</h1>
-        <p class="tariff-retailer"><a href="${retailerPath(locale, entry.retailerId)}">${escapeHtml(retailerName)}</a>${entry.brand ? " · " + escapeHtml(entry.brand) : ""}</p>
+        <p class="tariff-retailer"><a href="${retailerPath(locale, entry.retailerId)}">${escapeHtml(displayBrand)}</a></p>
         <div class="badge-row">
           <span class="tag tag-solid">${supplyLabel} · ${entry.supply === "electricity" ? escapeHtml(str(t.access_tariff) ?? "2.0TD") : "RL.1–RL.3"}</span>
           <span class="tag">${escapeHtml(pricingLabel(t, locale))}</span>
@@ -987,19 +990,19 @@ export function renderTariffPage(
 
   const checkedDate = str(t.checked_at);
   const title = es
-    ? `${entry.name} de ${retailerName} (${supplyLabel}) · Modo Valle`
-    : `${entry.name} by ${retailerName} (${supplyLabel}) · Modo Valle`;
+    ? `${entry.name} de ${displayBrand} (${supplyLabel}) · Modo Valle`
+    : `${entry.name} by ${displayBrand} (${supplyLabel}) · Modo Valle`;
   const lockSnippet = lockInSnippet(t, locale);
   const lockFragment = lockSnippet ? `, ${lockSnippet}` : "";
   const priceSnippet = supplyPart.headlinePrice ? ` ${supplyPart.headlinePrice}, ` : " ";
   const description = es
-    ? `Tarifa de ${supplyLabel.toLowerCase()} ${entry.name} de ${retailerName}:${priceSnippet}${pricingLabel(t, locale)}${lockFragment}.${checkedDate ? ` Datos revisados el ${fmtDate(checkedDate, locale)}.` : ""}`
-    : `${supplyLabel} tariff ${entry.name} by ${retailerName}:${priceSnippet}${pricingLabel(t, locale)}${lockFragment}.${checkedDate ? ` Checked on ${fmtDate(checkedDate, locale)}.` : ""}`;
+    ? `Tarifa de ${supplyLabel.toLowerCase()} ${entry.name} de ${displayBrand}:${priceSnippet}${pricingLabel(t, locale)}${lockFragment}.${checkedDate ? ` Datos revisados el ${fmtDate(checkedDate, locale)}.` : ""}`
+    : `${supplyLabel} tariff ${entry.name} by ${displayBrand}:${priceSnippet}${pricingLabel(t, locale)}${lockFragment}.${checkedDate ? ` Checked on ${fmtDate(checkedDate, locale)}.` : ""}`;
 
   const productLd: Rec = {
     "@context": "https://schema.org",
     "@type": "Product",
-    name: `${entry.name} — ${retailerName}`,
+    name: `${entry.name} — ${displayBrand}`,
     category:
       entry.supply === "electricity"
         ? "Electricity tariff (2.0TD)"
@@ -1055,11 +1058,19 @@ export function renderRetailerPage(
     return `<section class="mod-card"><h2>${title} (${list.length})</h2><ul class="dir-list">${items}</ul></section>`;
   };
 
+  const legalParts: string[] = [];
+  if (retailer.legalName !== retailer.name) {
+    legalParts.push(`${es ? "Razón social" : "Legal name"}: ${escapeHtml(retailer.legalName)}`);
+  }
+  if (retailer.taxId) {
+    legalParts.push(`${es ? "CIF" : "Tax ID (CIF)"}: ${escapeHtml(retailer.taxId)}`);
+  }
+  const legalMeta = legalParts.join(" · ");
   const total = retailer.electricityTariffs.length + retailer.gasTariffs.length;
   const mainHtml = `      <p class="breadcrumb"><a href="${localePath(locale)}">Modo Valle</a><span>/</span><a href="${hubPath(locale)}">${es ? "Tarifas" : "Tariffs"}</a><span>/</span>${escapeHtml(retailer.name)}</p>
       <div class="tariff-hero">
         <h1 class="tariff-title">${escapeHtml(retailer.name)}</h1>
-        ${retailer.legalName !== retailer.name ? `<p class="tariff-retailer">${es ? "Razón social" : "Legal name"}: ${escapeHtml(retailer.legalName)}</p>` : ""}
+        ${legalMeta ? `<p class="tariff-retailer">${legalMeta}</p>` : ""}
         <p class="tariff-retailer">${
           es
             ? `${total} ${total === 1 ? "tarifa publicada" : "tarifas publicadas"} (${retailer.electricityTariffs.length} de luz, ${retailer.gasTariffs.length} de gas).`

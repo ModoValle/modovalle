@@ -519,3 +519,30 @@ describe("unstated surplus tax wording parity", () => {
     expect(es).not.toContain("tax wording not stated");
   });
 });
+
+describe("comparator commercial_name precedence and catalog parity", () => {
+  it("preserves commercial_name in comparator-catalog and applies tariff.brand > commercial_name > fallback", async () => {
+    const raw = await loadRawBundle();
+    const patched = structuredClone(raw);
+    for (const r of patched.retailers) {
+      const rec = r.record as Record<string, unknown>;
+      if (rec.id === "niba") rec.commercial_name = "niba Commercial";
+      if (rec.id === "energia-colectiva") rec.commercial_name = "Energía Colectiva Brand";
+    }
+    const payload = buildComparatorPayload(patched);
+    const hydrated = hydrateComparatorDataset(payload);
+    expect(hydrated.displayNames.get("niba")).toBe("niba Commercial");
+    expect(hydrated.dataset.byId.get("niba")?.record.commercial_name).toBe("niba Commercial");
+    expect(hydrated.displayNames.get("energia-colectiva")).toBe("Energía Colectiva Brand");
+
+    const es = renderComparatorResults(
+      { ...DEFAULT_STATE, nationalOnly: true },
+      hydrated,
+      "es",
+      true,
+    );
+    expect(es).toMatch(/<\/span> niba Commercial<\/h3>/);
+    // Sub-brand tariff.brand ("Lucera") still wins over retailer.commercial_name
+    expect(es).toMatch(/<\/span> Lucera<\/h3>/);
+  });
+});

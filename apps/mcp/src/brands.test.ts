@@ -121,3 +121,103 @@ describe("multi-brand retailers in the MCP tools", () => {
     expect(none.found && none.brand_details).toBe(null);
   });
 });
+
+describe("retailer commercial_name in MCP tools", () => {
+  const commercialBundle: DataBundle = {
+    source: { repo: "ModoValle/data", ref: "main", commit: COMMIT, commit_date: null },
+    retailers: [
+      {
+        file: "bonarea.json",
+        record: {
+          id: "bonarea",
+          name: "COMERCIALIZADORA DE ENERGIA AGROPECUARIA SL",
+          commercial_name: "bonÀrea Energía",
+          tax_id: "B12345678",
+          electricity: { status: "active" },
+          gas: null,
+        },
+      },
+      {
+        file: "plain.json",
+        record: {
+          id: "plain",
+          name: "PLAIN ENERGY SL",
+          electricity: { status: "active" },
+          gas: null,
+        },
+      },
+    ],
+    tariffs: [],
+  };
+  const cds = buildDataset(commercialBundle);
+
+  it("search_retailers matches commercial_name case- and accent-insensitively", () => {
+    for (const query of ["bonArea", "bonÀrea", "bonarea energia", "BONÀREA"]) {
+      const res = searchRetailers({ query }, cds);
+      expect(res.results.map((r) => r.id)).toEqual(["bonarea"]);
+      expect(res.results[0]?.commercial_name).toBe("bonÀrea Energía");
+    }
+    const plain = searchRetailers({ query: "plain" }, cds).results[0];
+    expect(plain?.commercial_name).toBeNull();
+  });
+
+  it("get_retailer exposes commercial_name on the retailer record", () => {
+    const res = getRetailer({ id: "bonarea" }, cds);
+    expect(res.found).toBe(true);
+    if (!res.found) return;
+    expect(res.retailer.commercial_name).toBe("bonÀrea Energía");
+  });
+});
+
+describe("retailer and brand contact/social in MCP tools", () => {
+  const contactBundle: DataBundle = {
+    source: { repo: "ModoValle/data", ref: "main", commit: COMMIT, commit_date: null },
+    retailers: [
+      {
+        file: "gamma.json",
+        record: {
+          id: "gamma",
+          name: "GAMMA ENERGIA SL",
+          contact: { email: "clientes@gamma.example" },
+          social: { x: "@GammaES" },
+          brands: [
+            {
+              name: "Gamma Dos",
+              website: "https://dos.example/",
+              contact: { email: "hola@dos.example" },
+              social: { x: "@GammaDos" },
+            },
+          ],
+          electricity: { status: "active" },
+          gas: null,
+        },
+      },
+      {
+        file: "delta.json",
+        record: { id: "delta", name: "DELTA SL", electricity: { status: "active" }, gas: null },
+      },
+    ],
+    tariffs: [],
+  };
+  const cds = buildDataset(contactBundle);
+
+  it("get_retailer exposes contact and social on the retailer and on brands[]", () => {
+    const res = getRetailer({ id: "gamma" }, cds);
+    expect(res.found).toBe(true);
+    if (!res.found) return;
+    expect(res.retailer.contact).toEqual({ email: "clientes@gamma.example" });
+    expect(res.retailer.social).toEqual({ x: "@GammaES" });
+    const brandsOut = res.retailer.brands as Record<string, unknown>[];
+    expect(brandsOut[0]?.contact).toEqual({ email: "hola@dos.example" });
+    expect(brandsOut[0]?.social).toEqual({ x: "@GammaDos" });
+  });
+
+  it("search_retailers returns contact and social, or null when absent", () => {
+    const [gamma] = searchRetailers({ query: "gamma" }, cds).results;
+    expect(gamma?.contact).toEqual({ email: "clientes@gamma.example" });
+    expect(gamma?.social).toEqual({ x: "@GammaES" });
+    const [delta] = searchRetailers({ query: "delta" }, cds).results;
+    expect(delta?.contact).toBeNull();
+    expect(delta?.social).toBeNull();
+  });
+});

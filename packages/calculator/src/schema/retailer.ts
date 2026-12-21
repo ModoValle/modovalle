@@ -99,6 +99,41 @@ export const RetailerPricesIncludeTaxes = z.union([
 /** Fields inside an energy block that may be null only when that block's status is "deregistered". */
 export const BLOCK_DEREGISTERED_ONLY_NULLABLE_FIELDS = ["sells_to_households", "segments"] as const;
 
+/** Public contact details (retailer top level and brands[]). */
+export const RetailerContact = z
+  .strictObject({
+    email: z
+      .email()
+      .nullable()
+      .optional()
+      .describe(
+        "Official public customer-service email address published on the retailer's website (generic or corporate address only, never personal employee emails); null if none is published.",
+      ),
+  })
+  .nullable()
+  .optional()
+  .describe(
+    "Public contact details published by the retailer. Optional; null or absent if unknown.",
+  );
+
+/** Official social media accounts (retailer top level and brands[]). */
+export const RetailerSocial = z
+  .strictObject({
+    x: z
+      .string()
+      .regex(/^@[A-Za-z0-9_]{1,15}$/)
+      .nullable()
+      .optional()
+      .describe(
+        "Official X (Twitter) handle for Spain, including the leading @ (e.g. @OctopusEnergyES); null if none is published.",
+      ),
+  })
+  .nullable()
+  .optional()
+  .describe(
+    "Official social media accounts published by the retailer. Optional; null or absent if unknown.",
+  );
+
 /**
  * A commercial brand used by a retailer that sells under more than one name.
  * Retailers without separate brands omit `brands`.
@@ -126,6 +161,8 @@ export const RetailerBrand = z.strictObject({
     .nullable()
     .optional()
     .describe("Legacy single prices page URL; prefer electricity_prices_url and gas_prices_url."),
+  contact: RetailerContact,
+  social: RetailerSocial,
 });
 
 /** Key used to detect duplicate brand names: trimmed and case-insensitive. */
@@ -211,6 +248,14 @@ export const Retailer = z
     $schema: z.string().optional(),
     id: Slug.describe("Stable slug of the commercial name; never changes."),
     name: z.string(),
+    commercial_name: z
+      .string()
+      .min(1)
+      .nullable()
+      .optional()
+      .describe(
+        "Primary consumer-facing commercial brand name when it differs from the CNMC legal name (`name`), e.g. 'bonÀrea Energía', 'niba', 'Iberdrola', 'Naturgy', 'TotalEnergies', 'Endesa', 'Barcelona Energia'.",
+      ),
     tax_id: z.string().nullable().optional(),
     website: z.url().nullable().optional().describe("Real website after redirects."),
     brands: z
@@ -232,6 +277,8 @@ export const Retailer = z
         "Real service area from the website: null if it sells across all of Spain or unknown; otherwise municipalities/provinces exactly as the website states. When null, consumers fall back to electricity.scope.",
       ),
     membership_required: MembershipRequired,
+    contact: RetailerContact,
+    social: RetailerSocial,
     accepting_new_customers: AcceptingNewCustomers,
     conditions: z.string().nullable().optional(),
     evidence: z.array(RetailerEvidence).optional(),

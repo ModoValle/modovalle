@@ -45,8 +45,9 @@ export interface IndexedRetailer {
   sells_to_households: string | null;
   gas_status: string | null;
   gas_sells_to_households: string | null;
-  /** Normalised name, id and tax id used for matching. */
+  /** Normalised name, commercial name, id and tax id used for matching. */
   nameKey: string;
+  commercialNameKey: string | null;
   idKey: string;
   taxKey: string | null;
   /** Normalised names of the retailer's commercial brands (brands[].name). */
@@ -156,6 +157,7 @@ export function buildDataset(bundle: DataBundle): Dataset {
   const retailers = bundle.retailers.map(({ file, record }): IndexedRetailer => {
     const id = str(record.id) ?? file.replace(/\.json$/, "");
     const name = str(record.name) ?? id;
+    const commercialName = str(record.commercial_name);
     const tax = str(record.tax_id);
     const elec = energyBlock(record, "electricity");
     const gas = energyBlock(record, "gas");
@@ -172,6 +174,7 @@ export function buildDataset(bundle: DataBundle): Dataset {
       gas_status: str(gas?.status),
       gas_sells_to_households: str(gas?.sells_to_households),
       nameKey: normaliseText(name),
+      commercialNameKey: commercialName === null ? null : normaliseText(commercialName),
       idKey: normaliseText(id),
       taxKey: tax === null ? null : normaliseTaxId(tax),
       brandKeys: brandNames(record).map(normaliseText),

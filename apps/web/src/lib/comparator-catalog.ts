@@ -27,6 +27,7 @@ export interface RawBundleInput {
 export interface CompactRetailer {
   id: string;
   name: string;
+  commercial_name?: string;
   display_name: string;
   brands?: { name: string }[];
   electricity?: { scope?: unknown };
@@ -197,9 +198,11 @@ export function buildComparatorPayload(bundle: RawBundleInput): ComparatorPayloa
     const rec = item.record;
     const id = str(rec.id);
     if (!id || !usedIds.has(id)) continue;
+    const commercialName = str(rec.commercial_name);
     const compact: CompactRetailer = {
       id,
       name: str(rec.name) ?? id,
+      ...(commercialName !== null ? { commercial_name: commercialName } : {}),
       display_name: retailerDisplayName(rec, id, nameHints.get(id)),
     };
     if (Array.isArray(rec.brands) && rec.brands.length > 0) {
@@ -271,6 +274,7 @@ export function hydrateComparatorDataset(payload: ComparatorPayload): HydratedCo
   const displayNames = new Map<string, string>();
   for (const r of payload.retailers) {
     const record: Rec = { id: r.id, name: r.name };
+    if (r.commercial_name !== undefined) record.commercial_name = r.commercial_name;
     if (r.brands) record.brands = r.brands;
     if (r.electricity) record.electricity = r.electricity;
     if (r.service_area !== undefined) record.service_area = r.service_area;

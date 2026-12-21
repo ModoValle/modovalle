@@ -15,6 +15,18 @@
     "name": {
       "type": "string"
     },
+    "commercial_name": {
+      "description": "Primary consumer-facing commercial brand name when it differs from the CNMC legal name (`name`), e.g. 'bonÀrea Energía', 'niba', 'Iberdrola', 'Naturgy', 'TotalEnergies', 'Endesa', 'Barcelona Energia'.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "tax_id": {
       "type": [
         "string",
@@ -86,6 +98,58 @@
               {
                 "type": "string",
                 "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contact": {
+            "description": "Public contact details published by the retailer. Optional; null or absent if unknown.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "description": "Official public customer-service email address published on the retailer's website (generic or corporate address only, never personal employee emails); null if none is published.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "email"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "social": {
+            "description": "Official social media accounts published by the retailer. Optional; null or absent if unknown.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "description": "Official X (Twitter) handle for Spain, including the leading @ (e.g. @OctopusEnergyES); null if none is published.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^@[A-Za-z0-9_]{1,15}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
               },
               {
                 "type": "null"
@@ -589,6 +653,58 @@
         }
       ],
       "description": "For cooperatives that only sell to members. null if unknown or not applicable."
+    },
+    "contact": {
+      "description": "Public contact details published by the retailer. Optional; null or absent if unknown.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "email": {
+              "description": "Official public customer-service email address published on the retailer's website (generic or corporate address only, never personal employee emails); null if none is published.",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "email"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "social": {
+      "description": "Official social media accounts published by the retailer. Optional; null or absent if unknown.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "x": {
+              "description": "Official X (Twitter) handle for Spain, including the leading @ (e.g. @OctopusEnergyES); null if none is published.",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^@[A-Za-z0-9_]{1,15}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "accepting_new_customers": {
       "type": [
