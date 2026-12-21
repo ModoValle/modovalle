@@ -31,38 +31,19 @@ import {
   serviceAreaOf,
   surplusSummary,
 } from "./normalize.js";
-import {
-  EXCLUSION_REASONS,
-  TAX_RATES_VERSION,
-  TERRITORIES,
-  compareResults,
-  evaluateTariff,
-  territoryTaxes,
-  type EstimateInput,
-  type EstimateResult,
-  type ExclusionReason,
-  type Territory,
-} from "./estimate.js";
+import { TERRITORIES, type Territory } from "./estimate.js";
 import {
   GAS_ESTIMATE_PRICING_TYPES,
-  GAS_EXCLUSION_REASONS,
   GAS_PRICING_TYPES,
-  GAS_TAX_RATES_VERSION,
   GAS_TERRITORIES,
   GAS_TOLLS,
-  compareGasResults,
-  evaluateGasTariff,
   gasFeesSummary,
   hasGasToll,
   normalizedGasTolls,
-  selectGasToll,
-  type GasEstimateInput,
-  type GasEstimateResult,
-  type GasExclusionReason,
   type GasTerritory,
   type GasToll,
 } from "./estimate-gas.js";
-import { getGasTaxRates } from "../../../packages/calculator/src/schema/tax-rates.js";
+import { rankElectricityTariffs, rankGasTariffs } from "@modovalle/calculator/engine";
 
 export const DEFAULT_LIMIT = 20;
 export const MAX_LIMIT = 100;
@@ -680,138 +661,18 @@ export const ESTIMATE_ASSUMPTIONS = [
 ];
 
 export function estimateAnnualCost(args: EstimateAnnualCostArgs, ds: Dataset = getDataset()) {
-  const split =
-    args.energy_p1_kwh !== undefined ||
-    args.energy_p2_kwh !== undefined ||
-    args.energy_p3_kwh !== undefined;
-  const fail = (message: string) => ({
-    error: true as const,
-    message,
-    ...datasetRef(ds),
-  });
-  if (split && args.annual_kwh !== undefined) {
-    return fail(
-      "Give either annual_kwh or the energy_p1_kwh/energy_p2_kwh/energy_p3_kwh split, not both.",
-    );
+  const ranked = rankElectricityTariffs(args, ds);
+  if (ranked.error) {
+    return { ...ranked, ...datasetRef(ds) };
   }
-  if (!split && args.annual_kwh === undefined) {
-    return fail("Give annual_kwh or the energy_p1_kwh/energy_p2_kwh/energy_p3_kwh split.");
-  }
-  if (
-    split &&
-    (args.energy_p1_kwh ?? 0) + (args.energy_p2_kwh ?? 0) + (args.energy_p3_kwh ?? 0) <= 0
-  ) {
-    return fail(
-      "The energy_p1_kwh/energy_p2_kwh/energy_p3_kwh split must add up to more than 0 kWh.",
-    );
-  }
-
-  const territory = args.territory ?? "peninsula_balears";
-  const includeTaxes = args.include_taxes ?? false;
-  const powerP2 = args.power_p2_kw ?? args.power_p1_kw;
-  const input: EstimateInput = {
-    power_p1_kw: args.power_p1_kw,
-    power_p2_kw: powerP2,
-    annual_kwh: args.annual_kwh,
-    energy_p1_kwh: args.energy_p1_kwh,
-    energy_p2_kwh: args.energy_p2_kwh,
-    energy_p3_kwh: args.energy_p3_kwh,
-    surplus_kwh: args.surplus_kwh ?? 0,
-    include_taxes: includeTaxes,
-    territory,
-  };
-  const taxes = territoryTaxes(territory, Math.max(args.power_p1_kw, powerP2));
-
-  const retailerId = args.retailer_id?.trim().toLowerCase();
-  const brandKey = args.brand === undefined ? undefined : normaliseText(args.brand);
-  const candidates = ds.tariffs.filter((t) => {
-    if (retailerId !== undefined && t.retailer_id.toLowerCase() !== retailerId) return false;
-    if (brandKey !== undefined && t.brandKey !== brandKey) return false;
-    if (args.pricing_type !== undefined && t.pricing_type !== args.pricing_type) return false;
-    if (args.permanence !== undefined && permanenceOf(t.record).permanence !== args.permanence) {
-      return false;
-    }
-    return true;
-  });
-
-  const results: EstimateResult[] = [];
-  const excludedByReason: Record<string, number> = {};
-  for (const reason of EXCLUSION_REASONS) excludedByReason[reason] = 0;
-  const excludedSample: { retailer_id: string; tariff_id: string; reason: ExclusionReason }[] = [];
-  for (const t of candidates) {
-    const outcome = evaluateTariff(t, ds.byId.get(t.retailer_id)?.record, input, taxes);
-    if (outcome.ok) {
-      results.push(outcome.result);
-    } else {
-      excludedByReason[outcome.reason] = (excludedByReason[outcome.reason] ?? 0) + 1;
-      if (excludedSample.length < 10) {
-        excludedSample.push({
-          retailer_id: t.retailer_id,
-          tariff_id: t.tariff_id,
-          reason: outcome.reason,
-        });
-      }
-    }
-  }
-  results.sort(compareResults);
-  const limit = args.limit ?? DEFAULT_LIMIT;
-  const offset = args.offset ?? 0;
-  const excludedCount = candidates.length - results.length;
-  const taxesApplied = includeTaxes && taxes.indirect_tax_rate !== null;
-
   return {
-    error: false as const,
-    inputs: {
-      power_p1_kw: args.power_p1_kw,
-      power_p2_kw: powerP2,
-      power_p2_kw_defaulted: args.power_p2_kw === undefined,
-      annual_kwh: args.annual_kwh ?? null,
-      energy_p1_kwh: split ? (args.energy_p1_kwh ?? 0) : null,
-      energy_p2_kwh: split ? (args.energy_p2_kwh ?? 0) : null,
-      energy_p3_kwh: split ? (args.energy_p3_kwh ?? 0) : null,
-      surplus_kwh: input.surplus_kwh,
-      include_taxes: includeTaxes,
-      territory,
-    },
-    taxes: {
-      applied: taxesApplied,
-      territory,
-      rates_version: TAX_RATES_VERSION,
-      electricity_tax_rate: taxes.electricity_tax_rate,
-      indirect_tax_name: taxes.indirect_tax_name,
-      indirect_tax_rate: taxes.indirect_tax_rate,
-      note: taxes.note,
-      excluded_regulated_charges:
-        "Regulated meter rental and social bonus financing are not included.",
-      mandatory_fees_tax_regime:
-        "Whether a mandatory fee is subject to IEE is not stored in a structured field. When taxes are applied, tariffs with mandatory fees above 0 are excluded (unknown_mandatory_fees_tax_regime); when taxes are not applied, they are included ex-tax.",
-    },
-    filters: {
-      retailer_id: args.retailer_id ?? null,
-      brand: args.brand ?? null,
-      pricing_type: args.pricing_type ?? null,
-      permanence: args.permanence ?? null,
-    },
-    candidates: candidates.length,
-    comparable_count: results.length,
-    excluded_count: excludedCount,
-    excluded_by_reason: excludedByReason,
-    excluded_sample: excludedSample,
-    offset,
-    limit,
-    results: results.slice(offset, offset + limit),
-    assumptions: ESTIMATE_ASSUMPTIONS,
+    ...ranked,
     ...datasetRef(ds),
     license: LICENSE,
     license_url: LICENSE_URL,
-    disclaimer:
-      "Estimates are indicative and exclude promotions and discounts. Always check the current price with the retailer before signing a contract.",
+    disclaimer: DISCLAIMER,
   };
 }
-
-// ---------------------------------------------------------------------------
-// Gas tariff tools
-// ---------------------------------------------------------------------------
 
 export const searchGasTariffsInput = {
   retailer_id: z
@@ -1071,101 +932,12 @@ export const GAS_ESTIMATE_ASSUMPTIONS = [
 ];
 
 export function estimateAnnualGasCost(args: EstimateAnnualGasCostArgs, ds: Dataset = getDataset()) {
-  const fail = (message: string) => ({
-    error: true as const,
-    message,
-    ...datasetRef(ds),
-  });
-
-  if (!Number.isFinite(args.annual_kwh) || args.annual_kwh <= 0) {
-    return fail("annual_kwh must be a positive number.");
+  const ranked = rankGasTariffs(args, ds);
+  if (ranked.error) {
+    return { ...ranked, ...datasetRef(ds) };
   }
-  const toll = args.toll ?? selectGasToll(args.annual_kwh);
-  if (toll === null) {
-    return fail(
-      "annual_kwh exceeds 50,000 kWh/yr, which is outside domestic toll bands RL.1-RL.3. Pass an explicit toll ('rl1', 'rl2' or 'rl3') if you still want to evaluate a domestic band.",
-    );
-  }
-
-  const territory: GasTerritory = args.territory ?? "peninsula_balears";
-  const includeTaxes = args.include_taxes ?? false;
-  const input: GasEstimateInput = {
-    annual_kwh: args.annual_kwh,
-    toll,
-    include_taxes: includeTaxes,
-    territory,
-  };
-
-  const retailerId = args.retailer_id?.trim().toLowerCase();
-  const brandKey = args.brand === undefined ? undefined : normaliseText(args.brand);
-  const candidates = ds.gasTariffs.filter((t) => {
-    if (retailerId !== undefined && t.retailer_id.toLowerCase() !== retailerId) return false;
-    if (brandKey !== undefined && t.brandKey !== brandKey) return false;
-    if (args.pricing_type !== undefined && t.pricing_type !== args.pricing_type) return false;
-    if (args.permanence !== undefined && permanenceOf(t.record).permanence !== args.permanence) {
-      return false;
-    }
-    return true;
-  });
-
-  const results: GasEstimateResult[] = [];
-  const excludedByReason: Record<string, number> = {};
-  for (const reason of GAS_EXCLUSION_REASONS) excludedByReason[reason] = 0;
-  const excludedSample: { retailer_id: string; tariff_id: string; reason: GasExclusionReason }[] =
-    [];
-  for (const t of candidates) {
-    const outcome = evaluateGasTariff(t, input);
-    if (outcome.ok) {
-      results.push(outcome.result);
-    } else {
-      excludedByReason[outcome.reason] = (excludedByReason[outcome.reason] ?? 0) + 1;
-      if (excludedSample.length < 10) {
-        excludedSample.push({
-          retailer_id: t.retailer_id,
-          tariff_id: t.tariff_id,
-          reason: outcome.reason,
-        });
-      }
-    }
-  }
-  results.sort(compareGasResults);
-  const limit = args.limit ?? DEFAULT_LIMIT;
-  const offset = args.offset ?? 0;
-  const excludedCount = candidates.length - results.length;
-  const rates = getGasTaxRates("peninsula_balearics");
-
   return {
-    error: false as const,
-    inputs: {
-      annual_kwh: args.annual_kwh,
-      toll,
-      toll_auto_selected: args.toll === undefined,
-      include_taxes: includeTaxes,
-      territory,
-    },
-    taxes: {
-      applied: includeTaxes,
-      territory,
-      rates_version: GAS_TAX_RATES_VERSION,
-      hydrocarbon_tax_eur_kwh: rates?.hydrocarbon_tax_eur_kwh ?? null,
-      vat_rate: rates?.vat ?? null,
-      note: "Piped natural gas in Spain (Peninsula and Balearic Islands): domestic IEH 0.00234 EUR/kWh volumetric on consumption, plus 21 % VAT on (fixed + variable + mandatory fees + IEH).",
-    },
-    filters: {
-      retailer_id: args.retailer_id ?? null,
-      brand: args.brand ?? null,
-      pricing_type: args.pricing_type ?? null,
-      permanence: args.permanence ?? null,
-    },
-    candidates: candidates.length,
-    comparable_count: results.length,
-    excluded_count: excludedCount,
-    excluded_by_reason: excludedByReason,
-    excluded_sample: excludedSample,
-    offset,
-    limit,
-    results: results.slice(offset, offset + limit),
-    assumptions: GAS_ESTIMATE_ASSUMPTIONS,
+    ...ranked,
     ...datasetRef(ds),
     license: LICENSE,
     license_url: LICENSE_URL,

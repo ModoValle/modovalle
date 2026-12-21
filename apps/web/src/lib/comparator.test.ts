@@ -1,0 +1,280 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  rankDualTariffs,
+  rankElectricityTariffs,
+  rankGasTariffs,
+} from "@modovalle/calculator/engine";
+import { buildDataset, type DataBundle } from "../../../mcp/src/dataset.js";
+import { estimateAnnualDualCost } from "../../../mcp/src/estimate-dual.js";
+import { estimateAnnualCost, estimateAnnualGasCost } from "../../../mcp/src/tools.js";
+import { buildCatalogIndex, renderSitemapXml, type CatalogBundle } from "./catalog.js";
+import {
+  buildComparatorPayload,
+  hydrateComparatorDataset,
+  type RawBundleInput,
+} from "./comparator-catalog.js";
+import { renderComparatorPage } from "./comparator-page.js";
+import { renderComparatorApp } from "./comparator-render.js";
+import {
+  DEFAULT_STATE,
+  HOUSEHOLD_PRESETS,
+  detectActivePreset,
+  parseComparatorQuery,
+  serializeComparatorQuery,
+  type ComparatorState,
+} from "./comparator-state.js";
+
+const BUNDLE_PATH = resolve(import.meta.dirname, "../../../mcp/generated/data-bundle.json");
+
+async function loadRawBundle(): Promise<DataBundle & RawBundleInput & CatalogBundle> {
+  return JSON.parse(await readFile(BUNDLE_PATH, "utf8")) as DataBundle &
+    RawBundleInput &
+    CatalogBundle;
+}
+
+describe("comparator engine & client catalog parity with MCP", () => {
+  it("matches MCP electricity estimates penny-for-penny across split, solar, and territories", async () => {
+    const raw = await loadRawBundle();
+    const mcpDs = buildDataset(raw);
+    const clientData = hydrateComparatorDataset(buildComparatorPayload(raw));
+
+    const scenarios = [
+      {
+        power_p1_kw: 4.6,
+        power_p2_kw: 4.6,
+        energy_p1_kwh: 1050,
+        energy_p2_kwh: 875,
+        energy_p3_kwh: 1575,
+        include_taxes: true,
+        territory: "peninsula_balears" as const,
+        limit: 50,
+      },
+      {
+        power_p1_kw: 4.6,
+        power_p2_kw: 3.45,
+        energy_p1_kwh: 700,
+        energy_p2_kwh: 875,
+        energy_p3_kwh: 1925,
+        surplus_kwh: 1500,
+        include_taxes: true,
+        territory: "peninsula_balears" as const,
+        limit: 50,
+      },
+      {
+        power_p1_kw: 4.6,
+        annual_kwh: 3500,
+        include_taxes: false,
+        territory: "peninsula_balears" as const,
+        limit: 50,
+      },
+      {
+        power_p1_kw: 4.6,
+        energy_p1_kwh: 1050,
+        energy_p2_kwh: 875,
+        energy_p3_kwh: 1575,
+        include_taxes: true,
+        territory: "canarias" as const,
+        limit: 50,
+      },
+      {
+        power_p1_kw: 4.6,
+        energy_p1_kwh: 1050,
+        energy_p2_kwh: 875,
+        energy_p3_kwh: 1575,
+        include_taxes: true,
+        territory: "ceuta_melilla" as const,
+        limit: 50,
+      },
+    ];
+
+    for (const args of scenarios) {
+      const mcp = estimateAnnualCost(args, mcpDs);
+      const web = rankElectricityTariffs(args, clientData.dataset);
+      expect(mcp.error).toBe(false);
+      expect(web.error).toBe(false);
+      if (mcp.error || web.error) continue;
+
+      expect(web.candidates).toBe(mcp.candidates);
+      expect(web.comparable_count).toBe(mcp.comparable_count);
+      expect(web.excluded_count).toBe(mcp.excluded_count);
+      expect(web.excluded_by_reason).toEqual(mcp.excluded_by_reason);
+      expect(web.results.map((r) => [r.retailer_id, r.tariff_id, r.breakdown])).toEqual(
+        mcp.results.map((r) => [r.retailer_id, r.tariff_id, r.breakdown]),
+      );
+    }
+  });
+
+  it("matches MCP gas estimates penny-for-penny across RL.1, RL.2, and RL.3", async () => {
+    const raw = await loadRawBundle();
+    const mcpDs = buildDataset(raw);
+    const clientData = hydrateComparatorDataset(buildComparatorPayload(raw));
+
+    for (const annual_kwh of [5000, 9000, 20000]) {
+      for (const include_taxes of [true, false]) {
+        const args = { annual_kwh, include_taxes, limit: 50 };
+        const mcp = estimateAnnualGasCost(args, mcpDs);
+        const web = rankGasTariffs(args, clientData.dataset);
+        expect(mcp.error).toBe(false);
+        expect(web.error).toBe(false);
+        if (mcp.error || web.error) continue;
+
+        expect(web.inputs.toll).toBe(mcp.inputs.toll);
+        expect(web.comparable_count).toBe(mcp.comparable_count);
+        expect(web.excluded_count).toBe(mcp.excluded_count);
+        expect(web.excluded_by_reason).toEqual(mcp.excluded_by_reason);
+        expect(web.results.map((r) => [r.retailer_id, r.tariff_id, r.breakdown])).toEqual(
+          mcp.results.map((r) => [r.retailer_id, r.tariff_id, r.breakdown]),
+        );
+      }
+    }
+  });
+
+  it("matches MCP dual estimates penny-for-penny for split-best and same-retailer pairs", async () => {
+    const raw = await loadRawBundle();
+    const mcpDs = buildDataset(raw);
+    const clientData = hydrateComparatorDataset(buildComparatorPayload(raw));
+
+    const args = {
+      power_p1_kw: 4.6,
+      power_p2_kw: 4.6,
+      annual_electricity_kwh: 3500,
+      p1_kwh: 1050,
+      p2_kwh: 875,
+      p3_kwh: 1575,
+      annual_gas_kwh: 5000,
+      include_taxes: true,
+      limit: 50,
+    };
+
+    const mcp = estimateAnnualDualCost(args, mcpDs);
+    const web = rankDualTariffs(args, clientData.dataset);
+    expect(mcp.error).toBe(false);
+    expect(web.error).toBe(false);
+    if (mcp.error || web.error) return;
+
+    expect(web.electricity_comparable_count).toBe(mcp.electricity_comparable_count);
+    expect(web.gas_comparable_count).toBe(mcp.gas_comparable_count);
+    expect(web.comparable_same_retailer_count).toBe(mcp.comparable_same_retailer_count);
+    expect(web.best_separate?.total_annual_eur).toBe(mcp.best_separate?.total_annual_eur);
+    expect(web.best_separate?.electricity.tariff_id).toBe(mcp.best_separate?.electricity.tariff_id);
+    expect(web.best_separate?.gas.tariff_id).toBe(mcp.best_separate?.gas.tariff_id);
+    expect(
+      web.same_retailer_rankings.map((p) => [
+        p.retailer_id,
+        p.total_annual_eur,
+        p.delta_vs_best_separate_eur,
+        p.uses_dual_bundle,
+      ]),
+    ).toEqual(
+      mcp.same_retailer_rankings.map((p) => [
+        p.retailer_id,
+        p.total_annual_eur,
+        p.delta_vs_best_separate_eur,
+        p.uses_dual_bundle,
+      ]),
+    );
+  });
+});
+
+describe("comparator URL query state", () => {
+  it("keeps default state URL clean and round-trips custom states identically", () => {
+    expect(serializeComparatorQuery(DEFAULT_STATE)).toBe("");
+    expect(parseComparatorQuery("")).toEqual(DEFAULT_STATE);
+
+    const custom: ComparatorState = {
+      mode: "dual",
+      powerP1: 5.75,
+      powerP2: 3.45,
+      annualElecKwh: 4800,
+      useSplit: true,
+      pctP1: 20,
+      pctP2: 30,
+      pctP3: 50,
+      surplusKwh: 1200,
+      annualGasKwh: 9000,
+      gasToll: "rl2",
+      territory: "canarias",
+      includeTaxes: false,
+      noPermanence: true,
+      fixedOnly: true,
+    };
+    const qs = serializeComparatorQuery(custom);
+    expect(qs.startsWith("?")).toBe(true);
+    expect(parseComparatorQuery(qs)).toEqual(custom);
+  });
+
+  it("falls back safely on invalid, partial, or non-100% split query params", () => {
+    const parsed = parseComparatorQuery(
+      "?mode=invalid&p1=-5&p2=abc&kwh=0&ep1=90&ep2=90&ep3=90&solar=-10&gas=NaN&toll=rl9&ter=mars&tax=maybe",
+    );
+    expect(parsed).toEqual(DEFAULT_STATE);
+
+    const flatOnly = parseComparatorQuery("?mode=gas&gas=12000&split=0&noperm=1");
+    expect(flatOnly.mode).toBe("gas");
+    expect(flatOnly.annualGasKwh).toBe(12000);
+    expect(flatOnly.useSplit).toBe(false);
+    expect(flatOnly.noPermanence).toBe(true);
+  });
+
+  it("detects matching household presets", () => {
+    expect(detectActivePreset(DEFAULT_STATE)).toBe("flat");
+    const solarState: ComparatorState = {
+      ...DEFAULT_STATE,
+      ...HOUSEHOLD_PRESETS.find((p) => p.id === "solar")?.patch,
+    };
+    expect(detectActivePreset(solarState)).toBe("solar");
+  });
+});
+
+describe("comparator HTML SEO, OG, hreflang, sitemap, and copy rules", () => {
+  it("renders valid localized ES and EN comparator pages with zero forbidden copy", async () => {
+    const raw = await loadRawBundle();
+    const hydrated = hydrateComparatorDataset(buildComparatorPayload(raw));
+    const assetsHtml = '<link rel="stylesheet" href="/assets/styles.css" />';
+
+    for (const locale of ["es", "en"] as const) {
+      const initialHtml = renderComparatorApp(DEFAULT_STATE, hydrated, locale);
+      const html = renderComparatorPage({
+        locale,
+        initialHtml,
+        assetsHtml,
+        catalogUrl: "/data/comparator-catalog.json",
+      });
+
+      const titleMatch = html.match(/<title>(.*?)<\/title>/);
+      expect(titleMatch?.[1]).toMatch(/· Modo Valle$/);
+      expect(html).toContain('<meta name="description" content="');
+      expect(html).toContain(
+        locale === "es"
+          ? '<link rel="canonical" href="https://modovalle.app/comparador/" />'
+          : '<link rel="canonical" href="https://modovalle.app/en/comparator/" />',
+      );
+      expect(html).toContain(
+        '<link rel="alternate" hreflang="es" href="https://modovalle.app/comparador/" />',
+      );
+      expect(html).toContain(
+        '<link rel="alternate" hreflang="en" href="https://modovalle.app/en/comparator/" />',
+      );
+      expect(html).toContain(
+        '<link rel="alternate" hreflang="x-default" href="https://modovalle.app/comparador/" />',
+      );
+      expect(html).toContain(
+        locale === "es" ? "https://modovalle.app/og.png" : "https://modovalle.app/og-en.png",
+      );
+      expect(html).toContain('"@type":"BreadcrumbList"');
+      expect(html).toContain("CC BY 4.0");
+      expect(html).toContain("by xavijam");
+      expect(html.toLowerCase()).not.toContain("open source");
+      expect(html.toLowerCase()).not.toContain("código abierto");
+    }
+  });
+
+  it("includes /comparador/ and /en/comparator/ in sitemap.xml", async () => {
+    const raw = await loadRawBundle();
+    const xml = renderSitemapXml(buildCatalogIndex(raw));
+    expect(xml).toContain("<loc>https://modovalle.app/comparador/</loc>");
+    expect(xml).toContain("<loc>https://modovalle.app/en/comparator/</loc>");
+  });
+});

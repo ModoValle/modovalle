@@ -1,3 +1,4 @@
+import { retailerDisplayName } from "@modovalle/calculator/engine";
 /**
  * Static SEO page renderers (Option B: Summary + Modules, 860px, pure B/W)
  * for all electricity and gas tariffs, retailer hubs, and supply directories,
@@ -67,99 +68,7 @@ function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
-const LEGAL_SUFFIX_RE =
-  /[\s,]+(?:S\.?\s?L\.?\s?U\.?|S\.?\s?A\.?\s?U\.?|S\.?\s?L\.?\s?L\.?|S\.?\s?R\.?\s?L\.?|S\.?\s?C\.?\s?C\.?\s?L\.?|S\.?\s?C\.?\s?V\.?|S\.?\s?C\.?\s?L\.?|S\.?\s?L\.?|S\.?\s?A\.?|S\.?\s?C\.?|S\.?\s?COOP\.?(?:\s?V\.?|\s?AND\.?|\s?GALEGA)?|SOC(?:IEDAD)?\.?\s?COOP(?:ERATIVA)?\.?(?:\s?\w+\.?)?|COOP\.?\s?V\.?|UNIPERSONAL)\.?\s*$/i;
-const LOWER_WORDS = new Set(["de", "del", "la", "las", "el", "los", "y", "e", "i", "en", "a"]);
-
-function deaccent(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-}
-
-function stripLegalSuffix(name: string): string {
-  let out = name.trim();
-  for (let i = 0; i < 3; i += 1) {
-    const next = out
-      .replace(/[\s,-]+$/, "")
-      .replace(LEGAL_SUFFIX_RE, "")
-      .trim();
-    if (next === out || next === "") break;
-    out = next;
-  }
-  return out.replace(/[\s,]+$/, "");
-}
-
-function titleCaseWord(word: string, first: boolean): string {
-  const raw = word.toLocaleLowerCase("es");
-  const lower = ACCENT_MAP.get(raw) ?? raw;
-  if (!first && LOWER_WORDS.has(lower)) return lower;
-  return lower.charAt(0).toLocaleUpperCase("es") + lower.slice(1);
-}
-
-function titleCase(text: string): string {
-  return text
-    .split(/(\s+|-)/)
-    .map((part, idx) => (/^\s+$|^-$/.test(part) ? part : titleCaseWord(part, idx === 0)))
-    .join("");
-}
-
-/**
- * Commercial display name for a retailer. ModoValle/data stores the registered legal
- * name in `name` (often in capitals with a company-type suffix). The display name is,
- * in order: the only listed brand, the brand implied by the retailer id when it differs
- * from the legal name, or the legal name without its suffix in title case.
- */
-export function retailerDisplayName(record: Rec, id: string): string {
-  const legal = str(record.name) ?? id;
-  const brands = Array.isArray(record.brands)
-    ? record.brands.map((b) => str(obj(b)?.name)).filter((b): b is string => b !== null)
-    : [];
-  if (brands.length === 1 && brands[0]) return brands[0];
-
-  const base = stripLegalSuffix(legal);
-  const isShouting = base === base.toLocaleUpperCase("es") && /[A-ZÁÉÍÓÚÑ]{3}/.test(base);
-  const pretty = isShouting ? titleCase(base) : base;
-
-  const slugWords = id.split("-").filter(Boolean);
-  const legalSlug = deaccent(base)
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-  const idLooksLikeBrand =
-    slugWords.length >= 2 &&
-    !legalSlug.startsWith(id) &&
-    !id.startsWith(legalSlug) &&
-    !legalSlug.includes(id) &&
-    !/-(?:clientes|comercializadora|comercializacion|sl|sa|slu|sau|coop|\d+)$/.test(id);
-  if (!idLooksLikeBrand) return pretty;
-
-  // Restore accents from the legal name and common Spanish energy words.
-  const accents = new Map<string, string>([...COMMON_ACCENTS]);
-  for (const w of base.split(/[^\p{L}\p{N}]+/u)) {
-    if (w && /[^ -~]/.test(w)) accents.set(deaccent(w), w.toLocaleLowerCase("es"));
-  }
-  return slugWords.map((w, idx) => titleCaseWord(accents.get(w) ?? w, idx === 0)).join(" ");
-}
-
-const COMMON_ACCENTS: readonly [string, string][] = [
-  ["energia", "energía"],
-  ["electrica", "eléctrica"],
-  ["electrico", "eléctrico"],
-  ["electricas", "eléctricas"],
-  ["hidroelectrica", "hidroeléctrica"],
-  ["comercializacion", "comercialización"],
-  ["iberica", "ibérica"],
-  ["energetica", "energética"],
-  ["energeticas", "energéticas"],
-  ["solucion", "solución"],
-  ["informacion", "información"],
-  ["compania", "compañía"],
-  ["compañia", "compañía"],
-  ["energias", "energías"],
-  ["electricas", "eléctricas"],
-];
-const ACCENT_MAP = new Map(COMMON_ACCENTS);
+export { retailerDisplayName };
 
 export function hubPath(locale: Locale, supply?: Supply): string {
   if (locale === "es") {
@@ -431,7 +340,13 @@ ${ldScripts}
           <img class="brand-mark" src="/icon.svg" alt="" width="28" height="28" />
           <span class="wordmark"><strong>modo</strong>valle</span>
         </a>
-        ${langSwitch}
+        <div class="header-right">
+          <nav class="site-nav" aria-label="${opts.locale === "es" ? "Navegación" : "Navigation"}">
+            <a href="${opts.locale === "es" ? "/comparador/" : "/en/comparator/"}">${t.navComparator}</a>
+            <a href="${hubPath(opts.locale)}">${t.navTariffs}</a>
+          </nav>
+          ${langSwitch}
+        </div>
       </div>
     </header>
 
@@ -1314,6 +1229,7 @@ export function renderSupplyHub(
 export function renderSitemapXml(index: CatalogIndex): string {
   const pairs: { es: string; en: string; lastmod: string | null }[] = [
     { es: "/", en: "/en/", lastmod: index.commitDate?.slice(0, 10) ?? null },
+    { es: "/comparador/", en: "/en/comparator/", lastmod: index.commitDate?.slice(0, 10) ?? null },
     { es: hubPath("es"), en: hubPath("en"), lastmod: index.commitDate?.slice(0, 10) ?? null },
     {
       es: hubPath("es", "electricity"),

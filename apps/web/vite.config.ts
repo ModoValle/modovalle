@@ -1,3 +1,7 @@
+import { buildComparatorPayload, hydrateComparatorDataset } from "./src/lib/comparator-catalog.js";
+import { renderComparatorPage } from "./src/lib/comparator-page.js";
+import { renderComparatorApp } from "./src/lib/comparator-render.js";
+import { DEFAULT_STATE } from "./src/lib/comparator-state.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
@@ -21,6 +25,9 @@ import { normaliseRetailer, type LoadResult, type RawRetailer } from "./src/lib/
 
 const PLACEHOLDER = "<!-- page -->";
 const DEV_SCRIPT = '<script type="module" src="/src/main.ts"></script>';
+const CMP_PLACEHOLDER = "<!-- comparator -->";
+const CMP_DEV_SCRIPT = '<script type="module" src="/src/comparator.ts"></script>';
+const CMP_CATALOG_URL = "/data/comparator-catalog.json";
 
 const BUNDLE_PATH = resolve(import.meta.dirname, "../mcp/generated/data-bundle.json");
 
@@ -245,9 +252,82 @@ function catalogPlugin(): Plugin {
   };
 }
 
+/**
+ * Pre-renders /comparador/ (ES) and /en/comparator/ (EN) with the default real ranking,
+ * and emits the pruned client-side JSON catalog at /data/comparator-catalog.json.
+ */
+function comparatorPlugin(): Plugin {
+  let outDir = "dist";
+  return {
+    name: "modovalle-comparator",
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if ((req.url ?? "").split("?")[0] !== CMP_CATALOG_URL) {
+          next();
+          return;
+        }
+        readBundleFile().then(
+          (bundle) => {
+            const payload = buildComparatorPayload(bundle);
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.end(JSON.stringify(payload));
+          },
+          (error: unknown) => next(error),
+        );
+      });
+    },
+    transformIndexHtml: {
+      handler: async (html, ctx) => {
+        if (!html.includes(CMP_PLACEHOLDER)) return html;
+        const file = ctx.filename ?? ctx.path;
+        const locale: Locale = /(^|[\\/])en[\\/]comparator[\\/]index\.html$/.test(file)
+          ? "en"
+          : "es";
+        const bundle = await readBundleFile();
+        const payload = buildComparatorPayload(bundle);
+        const hydrated = hydrateComparatorDataset(payload);
+        const initialHtml = renderComparatorApp(DEFAULT_STATE, hydrated, locale);
+
+        let assetsHtml = CMP_DEV_SCRIPT;
+        if (!html.includes(CMP_DEV_SCRIPT)) {
+          const tags =
+            html.match(
+              /<script\b[^>]*\bsrc="[^"]*"[^>]*><\/script>|<link\b[^>]*\brel="(?:stylesheet|modulepreload)"[^>]*>/g,
+            ) ?? [];
+          if (tags.length === 0) {
+            throw new Error("No bundled script tag found in the comparator HTML shell.");
+          }
+          assetsHtml = tags.join("\n    ");
+        }
+        return renderComparatorPage({
+          locale,
+          initialHtml,
+          assetsHtml,
+          catalogUrl: CMP_CATALOG_URL,
+        });
+      },
+    },
+    async closeBundle() {
+      if (this.environment && this.environment.name !== "client") return;
+      const bundle = await readBundleFile();
+      const payload = buildComparatorPayload(bundle);
+      const outPath = resolve(outDir, "data/comparator-catalog.json");
+      await mkdir(dirname(outPath), { recursive: true });
+      const json = JSON.stringify(payload);
+      await writeFile(outPath, json);
+      console.log(
+        `[modovalle-web] comparator: emitted data/comparator-catalog.json (${Math.round(Buffer.byteLength(json) / 1024)} KB raw)`,
+      );
+    },
+  };
+}
+
 export default defineConfig({
   appType: "mpa",
-  plugins: [pagesPlugin(), llmsPlugin(), catalogPlugin()],
+  plugins: [pagesPlugin(), comparatorPlugin(), llmsPlugin(), catalogPlugin()],
   build: {
     outDir: "dist",
     sourcemap: false,
@@ -255,6 +335,8 @@ export default defineConfig({
       input: {
         es: resolve(import.meta.dirname, "index.html"),
         en: resolve(import.meta.dirname, "en/index.html"),
+        comparador: resolve(import.meta.dirname, "comparador/index.html"),
+        enComparator: resolve(import.meta.dirname, "en/comparator/index.html"),
       },
     },
   },

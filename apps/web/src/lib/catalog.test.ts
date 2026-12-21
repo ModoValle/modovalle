@@ -179,6 +179,7 @@ describe("catalog SEO pages (Option B)", async () => {
     const robots = renderRobotsTxt();
     const expectedCount =
       (1 +
+        1 +
         3 +
         index.retailersWithTariffs.length +
         index.electricityTariffs.length +

@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @modovalle/mcp bundle:data && vite",
-    "build": "pnpm --filter @modovalle/mcp bundle:data && vite build && pnpm --filter @modovalle/mcp build:vercel",
+    "dev": "pnpm --filter @modovalle/calculator build && pnpm --filter @modovalle/mcp bundle:data && vite",
+    "build": "pnpm --filter @modovalle/calculator build && pnpm --filter @modovalle/mcp bundle:data && vite build && pnpm --filter @modovalle/mcp build:vercel",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "check:translations": "tsx scripts/check-translations.ts"
@@ -14,6 +14,7 @@
     "vite": "^8.4.4"
   },
   "dependencies": {
+    "@modovalle/calculator": "workspace:*",
     "@vercel/analytics": "2.0.1"
   }
 }
