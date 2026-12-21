@@ -353,10 +353,33 @@ describe("SEO metadata: brand titles, social tags and descriptions", async () =>
         expect(meta(page.html, "name", key), page.name + " " + key).toBeTruthy();
       }
       expect(meta(page.html, "name", "twitter:card")).toBe("summary_large_image");
-      expect(meta(page.html, "property", "og:image")).toBe("https://modovalle.app/og.png");
       const canonical = /<link rel="canonical" href="([^"]+)"/.exec(page.html)?.[1];
+      const image = canonical?.startsWith("https://modovalle.app/en/")
+        ? "https://modovalle.app/og-en.png"
+        : "https://modovalle.app/og.png";
+      expect(meta(page.html, "property", "og:image"), page.name).toBe(image);
+      expect(meta(page.html, "name", "twitter:image"), page.name).toBe(image);
       expect(meta(page.html, "property", "og:url")).toBe(canonical);
       expect(canonical).toMatch(/^https:\/\/modovalle\.app\//);
+    }
+  });
+
+  it("uses the Spanish share image on ES pages and the English one on EN pages", () => {
+    const es = allPages.filter((p) => !p.html.includes('<html lang="en"'));
+    const en = allPages.filter((p) => p.html.includes('<html lang="en"'));
+    expect(es.length).toBeGreaterThan(0);
+    expect(en.length).toBeGreaterThan(0);
+    for (const page of es) {
+      expect(meta(page.html, "property", "og:image"), page.name).toBe(
+        "https://modovalle.app/og.png",
+      );
+      expect(meta(page.html, "property", "og:image:alt"), page.name).toContain("España");
+    }
+    for (const page of en) {
+      expect(meta(page.html, "property", "og:image"), page.name).toBe(
+        "https://modovalle.app/og-en.png",
+      );
+      expect(meta(page.html, "name", "twitter:image:alt"), page.name).toContain("Spain");
     }
   });
 

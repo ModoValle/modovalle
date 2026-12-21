@@ -175,6 +175,29 @@ describe("renderPage", () => {
   });
 });
 
+describe("share images", () => {
+  const tag = (html: string, attr: string, key: string) =>
+    new RegExp(`<meta ${attr}="${key}" content="([^"]*)"`).exec(html)?.[1];
+
+  it("points the ES homepage at og.png and the EN homepage at og-en.png", () => {
+    const es = renderPage("es", empty);
+    const en = renderPage("en", empty);
+    expect(tag(es, "property", "og:image")).toBe("https://modovalle.app/og.png");
+    expect(tag(es, "name", "twitter:image")).toBe("https://modovalle.app/og.png");
+    expect(tag(en, "property", "og:image")).toBe("https://modovalle.app/og-en.png");
+    expect(tag(en, "name", "twitter:image")).toBe("https://modovalle.app/og-en.png");
+  });
+
+  it("ships both 1200x630 PNGs in public/ so Vite copies them to dist/", async () => {
+    for (const name of ["og.png", "og-en.png"]) {
+      const png = await readFile(new URL(`../../public/${name}`, import.meta.url));
+      expect(png.subarray(1, 4).toString("latin1"), name).toBe("PNG");
+      expect(png.readUInt32BE(16), name).toBe(1200);
+      expect(png.readUInt32BE(20), name).toBe(630);
+    }
+  });
+});
+
 describe("tariffsSentence", () => {
   const retailers: Retailer[] = [{ id: "a", name: "A", status: "active" }];
   const loaded: LoadResult = {
@@ -197,7 +220,8 @@ describe("tariffsSentence", () => {
   it("is omitted when counts are unknown or data is not loaded", () => {
     expect(tariffsSentence({ ...loaded, gasTariffs: null }, "es")).toBeNull();
     expect(tariffsSentence({ ...loaded, status: "empty" }, "en")).toBeNull();
-    expect(renderPage("es", empty)).not.toContain("tarifas de luz");
+    // Only the page body: the share image alt text in <head> also names "tarifas de luz".
+    expect(renderPage("es", empty).split("<body")[1]).not.toContain("tarifas de luz");
   });
 
   it("is rendered on the page as its own point", () => {
