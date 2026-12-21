@@ -1256,3 +1256,17 @@ main {
     font-size: 0.9rem;
   }
 }
+
+/* Regional / local coverage */
+.tag-scope {
+  border-style: dashed;
+}
+.cmp-regional {
+  margin-top: 2rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #e5e5e5;
+}
+.cmp-regional-note {
+  margin: -0.25rem 0 1rem;
+  font-size: 0.85rem;
+}

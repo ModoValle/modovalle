@@ -11,6 +11,7 @@ import {
   type GasToll,
   type Territory,
 } from "@modovalle/calculator/engine";
+import { isRegionalOrLocal } from "./retailer-scope.js";
 
 export type ComparatorMode = "luz" | "gas" | "dual";
 export type UiTerritory = "peninsula" | "baleares" | "canarias" | "ceuta_melilla";
@@ -32,6 +33,8 @@ export interface ComparatorState {
   includeTaxes: boolean;
   noPermanence: boolean;
   fixedOnly: boolean;
+  /** Hide retailers with regional or local coverage only. */
+  nationalOnly: boolean;
 }
 
 export const DEFAULT_STATE: ComparatorState = {
@@ -50,6 +53,7 @@ export const DEFAULT_STATE: ComparatorState = {
   includeTaxes: true,
   noPermanence: false,
   fixedOnly: false,
+  nationalOnly: false,
 };
 
 export interface HouseholdPreset {
@@ -193,6 +197,7 @@ export function parseComparatorQuery(search: string): ComparatorState {
   const includeTaxes = parseBool(q.get("tax"), DEFAULT_STATE.includeTaxes);
   const noPermanence = parseBool(q.get("noperm"), DEFAULT_STATE.noPermanence);
   const fixedOnly = parseBool(q.get("fixed"), DEFAULT_STATE.fixedOnly);
+  const nationalOnly = parseBool(q.get("nat"), DEFAULT_STATE.nationalOnly);
 
   return {
     mode,
@@ -210,6 +215,7 @@ export function parseComparatorQuery(search: string): ComparatorState {
     includeTaxes,
     noPermanence,
     fixedOnly,
+    nationalOnly,
   };
 }
 
@@ -239,6 +245,7 @@ export function serializeComparatorQuery(state: ComparatorState): string {
     q.set("tax", state.includeTaxes ? "1" : "0");
   if (state.noPermanence !== DEFAULT_STATE.noPermanence) q.set("noperm", "1");
   if (state.fixedOnly !== DEFAULT_STATE.fixedOnly) q.set("fixed", "1");
+  if (state.nationalOnly !== DEFAULT_STATE.nationalOnly) q.set("nat", "1");
   const str = q.toString();
   return str ? "?" + str : "";
 }
@@ -267,7 +274,7 @@ export function effectiveGasToll(state: ComparatorState): GasToll | null {
   return state.gasToll === "auto" ? selectGasToll(state.annualGasKwh) : state.gasToll;
 }
 
-export function computeComparatorResults(state: ComparatorState, ds: CalculatorDataset) {
+function rankForState(state: ComparatorState, ds: CalculatorDataset) {
   const permanence = state.noPermanence ? false : undefined;
   if (state.mode === "luz") {
     const split = state.useSplit ? splitEnergyKwh(state) : null;
@@ -334,4 +341,48 @@ export function computeComparatorResults(state: ComparatorState, ds: CalculatorD
     ds,
   );
   return { mode: "dual" as const, data: out, median: null };
+}
+
+/** Splits a dataset into national-coverage retailers and regional/local ones. */
+export function splitDatasetByScope(ds: CalculatorDataset): {
+  national: CalculatorDataset;
+  regional: CalculatorDataset;
+} {
+  const regionalIds = new Set<string>();
+  for (const [id, entry] of ds.byId) if (isRegionalOrLocal(entry.record)) regionalIds.add(id);
+  const pick = (wantRegional: boolean): CalculatorDataset => ({
+    byId: ds.byId,
+    tariffs: ds.tariffs.filter((t) => regionalIds.has(t.retailer_id) === wantRegional),
+    gasTariffs: ds.gasTariffs.filter((t) => regionalIds.has(t.retailer_id) === wantRegional),
+  });
+  return { national: pick(false), regional: pick(true) };
+}
+
+export type RankedResults = ReturnType<typeof rankForState>;
+
+export interface ComparatorResults {
+  /** Main ranking, national-coverage retailers only. */
+  main: RankedResults;
+  /** Regional/local retailers ranked on their own; null when nationalOnly is set. */
+  regional: RankedResults | null;
+  /** Dual mode only: ranking over every retailer, to surface cheaper regional splits. */
+  dualAll: RankedResults | null;
+}
+
+/**
+ * National-first ranking: national-coverage tariffs form the main list (and its
+ * best option and deltas); regional/local tariffs are ranked separately below.
+ */
+export function computeComparatorResults(
+  state: ComparatorState,
+  ds: CalculatorDataset,
+): ComparatorResults {
+  const { national, regional } = splitDatasetByScope(ds);
+  const main = rankForState(state, national);
+  if (state.nationalOnly) return { main, regional: null, dualAll: null };
+  return {
+    main,
+    regional: rankForState(state, regional),
+    dualAll: state.mode === "dual" ? rankForState(state, ds) : null,
+  };
 }
