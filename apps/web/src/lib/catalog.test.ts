@@ -302,3 +302,74 @@ describe("tariff-notes.es.json integrity and enum leak audit", async () => {
     expect(leaked).toEqual([]);
   });
 });
+
+describe("SEO metadata: brand titles, social tags and descriptions", async () => {
+  const bundle = await loadRealBundle();
+  const index = buildCatalogIndex(bundle);
+  const allPages: { name: string; html: string }[] = [];
+  for (const locale of ["es", "en"] as const) {
+    allPages.push({ name: locale + ":hub", html: renderTariffsHub(index, locale, ASSETS) });
+    for (const supply of ["electricity", "gas"] as const) {
+      allPages.push({
+        name: locale + ":" + supply,
+        html: renderSupplyHub(index, supply, locale, ASSETS),
+      });
+    }
+    for (const r of index.retailersWithTariffs) {
+      allPages.push({ name: locale + ":" + r.id, html: renderRetailerPage(r, locale, ASSETS) });
+    }
+    for (const e of [...index.electricityTariffs, ...index.gasTariffs]) {
+      allPages.push({
+        name: locale + ":" + e.retailerId + "/" + e.tariffId,
+        html: renderTariffPage(e, index, locale, ASSETS),
+      });
+    }
+  }
+  const meta = (html: string, attr: "name" | "property", key: string) =>
+    new RegExp(`<meta ${attr}="${key.replace(/[.:]/g, "\\$&")}" content="([^"]*)"`).exec(html)?.[1];
+
+  it("uses the commercial brand name and the Modo Valle suffix in titles", () => {
+    const entry = index.electricityTariffs.find(
+      (e) => e.retailerId === "a-tu-lado-energia" && e.tariffId === "discriminacion-horaria",
+    );
+    expect(entry).toBeDefined();
+    if (!entry) return;
+    const html = renderTariffPage(entry, index, "es", ASSETS);
+    const title = /<title>(.*?)<\/title>/.exec(html)?.[1] ?? "";
+    expect(title).toBe("Discriminación Horaria de A Tu Lado Energía (Luz) · Modo Valle");
+    expect(title).not.toContain("HIDROELÉCTRICA");
+    expect(meta(html, "property", "og:title")).toBe(title);
+    for (const page of allPages) {
+      expect(/<title>(.*?)<\/title>/.exec(page.html)?.[1], page.name).toMatch(/ · Modo Valle$/);
+    }
+  });
+
+  it("emits Open Graph and Twitter Card tags with absolute URLs on every page", () => {
+    for (const page of allPages) {
+      for (const key of ["og:title", "og:description", "og:url", "og:image"]) {
+        expect(meta(page.html, "property", key), page.name + " " + key).toBeTruthy();
+      }
+      for (const key of ["twitter:title", "twitter:description", "twitter:image"]) {
+        expect(meta(page.html, "name", key), page.name + " " + key).toBeTruthy();
+      }
+      expect(meta(page.html, "name", "twitter:card")).toBe("summary_large_image");
+      expect(meta(page.html, "property", "og:image")).toBe("https://modovalle.app/og.png");
+      const canonical = /<link rel="canonical" href="([^"]+)"/.exec(page.html)?.[1];
+      expect(meta(page.html, "property", "og:url")).toBe(canonical);
+      expect(canonical).toMatch(/^https:\/\/modovalle\.app\//);
+    }
+  });
+
+  it("never leaves unpublished or malformed fragments in meta descriptions", () => {
+    const bad = /no publicad[ao]|not published|unknown|, \.|,,|\s\.|\.\./i;
+    for (const page of allPages) {
+      const d = /<meta name="description" content="([^"]*)"/.exec(page.html)?.[1] ?? "";
+      expect(d.length, page.name).toBeGreaterThan(20);
+      expect(bad.test(d), page.name + ": " + d).toBe(false);
+    }
+    const agri = index.gasTariffs.find(
+      (e) => e.retailerId === "agri-energia" && e.tariffId === "pla-gas-10",
+    );
+    expect(agri).toBeDefined();
+  });
+});
