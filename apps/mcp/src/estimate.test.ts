@@ -252,13 +252,57 @@ describe("surplus compensation", () => {
     expect(r.surplus_note).toMatch(/capped at the energy term/);
   });
 
-  it("does not credit indexed, missing, addon or unknown-tax-basis surplus prices", () => {
+  const NULL_TAX_NOTE = "Surplus price applied before taxes (tax wording not stated by retailer).";
+
+  it("applies a fixed price with unstated tax wording before taxes", () => {
+    const r = ok(
+      run(fixedSurplus({ price: { value: 0.06, includes_taxes: null } }), { surplus_kwh: 1000 }),
+    );
+    expect(r.breakdown.surplus_credit_eur).toBe(60);
+    expect(r.breakdown.subtotal_ex_tax_eur).toBe(716.85);
+    expect(r.surplus_note).toBe(NULL_TAX_NOTE);
+  });
+
+  it("combines the unstated-tax note with the energy-term cap", () => {
+    const r = ok(
+      run(fixedSurplus({ price: { value: 0.06, includes_taxes: null } }), { surplus_kwh: 100000 }),
+    );
+    expect(r.breakdown.surplus_credit_eur).toBe(525);
+    expect(r.surplus_note).toBe(NULL_TAX_NOTE + " Surplus credit capped at the energy term.");
+  });
+
+  it("combines the unstated-tax note with a free solar add-on", () => {
+    const r = ok(
+      run(
+        {
+          ...fixedSurplus({
+            price: { value: 0.06, includes_taxes: null },
+            availability: { mode: "addon" },
+          }),
+          extras: [{ name: "Solar add-on", cost: { amount: 0, text: "free" } }],
+        },
+        { surplus_kwh: 1000 },
+      ),
+    );
+    expect(r.breakdown.surplus_credit_eur).toBe(60);
+    expect(r.surplus_note).toBe("Includes optional free solar add-on. " + NULL_TAX_NOTE);
+  });
+
+  it("keeps a zero credit when the price is stated as tax-inclusive", () => {
+    const r = ok(
+      run(fixedSurplus({ price: { value: 0.06, includes_taxes: true } }), { surplus_kwh: 1000 }),
+    );
+    expect(r.breakdown.surplus_credit_eur).toBe(0);
+    expect(r.surplus_note).toBe("Surplus price tax basis not stated as ex-tax; no credit applied.");
+  });
+
+  it("does not credit indexed, missing, addon or tax-inclusive surplus prices", () => {
     const cases: Record<string, unknown>[] = [
       fixedSurplus({ type: "indexed", price: null }),
       fixedSurplus({ offered: false, type: "none", price: null }),
       fixedSurplus({ type: "not_published", price: null }),
       fixedSurplus({ availability: { mode: "addon" } }),
-      fixedSurplus({ price: { value: 0.06, includes_taxes: null } }),
+      fixedSurplus({ price: { value: 0.06, includes_taxes: true } }),
     ];
     for (const c of cases) {
       const r = ok(run(c, { surplus_kwh: 1000 }));

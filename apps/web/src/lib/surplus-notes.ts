@@ -6,6 +6,8 @@ import type { Locale } from "./i18n.js";
 const ES: Record<string, string> = {
   "Includes optional free solar add-on.":
     "Incluye el servicio opcional gratuito de compensación de excedentes.",
+  "Surplus price applied before taxes (tax wording not stated by retailer).":
+    "Excedentes aplicados antes de impuestos (la comercializadora no especifica fiscalidad).",
   "Surplus credit capped at the energy term.":
     "La compensación se limita al importe del término de energía.",
   "Surplus compensation not published; no credit applied.":

@@ -474,3 +474,48 @@ describe("comparator cards: commercial names and surplus notes", () => {
     );
   });
 });
+
+describe("unstated surplus tax wording parity", () => {
+  it("credits null-tax fixed surplus prices identically in MCP and client", async () => {
+    const raw = await loadRawBundle();
+    const input = {
+      power_p1_kw: 4.6,
+      power_p2_kw: 4.6,
+      energy_p1_kwh: 700,
+      energy_p2_kwh: 875,
+      energy_p3_kwh: 1925,
+      surplus_kwh: 800,
+      include_taxes: true,
+      territory: "peninsula_balears" as const,
+      limit: 500,
+    };
+    const mcp = rankElectricityTariffs(input, buildDataset(raw));
+    const client = rankElectricityTariffs(
+      input,
+      hydrateComparatorDataset(buildComparatorPayload(raw)).dataset,
+    );
+    if (mcp.error || client.error) throw new Error("ranking failed");
+    const affected = mcp.results.filter((r) =>
+      (r.surplus_note ?? "").includes("tax wording not stated by retailer"),
+    );
+    expect(affected.length).toBeGreaterThan(0);
+    for (const r of affected) {
+      expect(r.breakdown.surplus_credit_eur).toBeGreaterThan(0);
+      const c = client.results.find(
+        (x) => x.retailer_id === r.retailer_id && x.tariff_id === r.tariff_id,
+      );
+      expect(c?.breakdown).toEqual(r.breakdown);
+      expect(c?.surplus_note).toBe(r.surplus_note);
+    }
+    const es = renderComparatorResults(
+      { ...DEFAULT_STATE, surplusKwh: 800, nationalOnly: false },
+      hydrateComparatorDataset(buildComparatorPayload(raw)),
+      "es",
+      true,
+    );
+    expect(es).toContain(
+      "Excedentes aplicados antes de impuestos (la comercializadora no especifica fiscalidad).",
+    );
+    expect(es).not.toContain("tax wording not stated");
+  });
+});

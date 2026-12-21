@@ -6,6 +6,7 @@ describe("surplus note localization", () => {
     const notes = [
       "Includes optional free solar add-on.",
       "Surplus credit capped at the energy term.",
+      "Surplus price applied before taxes (tax wording not stated by retailer).",
       "Surplus compensation not published; no credit applied.",
       "Surplus compensation needs a paid optional add-on; no credit applied.",
       "Surplus compensation is an optional add-on with unpublished cost; no credit applied.",
@@ -30,6 +31,25 @@ describe("surplus note localization", () => {
       ),
     ).toBe(
       "Incluye el servicio opcional gratuito de compensación de excedentes. La compensación se limita al importe del término de energía.",
+    );
+  });
+});
+
+describe("surplus note localization: tax wording not stated", () => {
+  it("uses the exact Spanish wording, alone and combined", () => {
+    const en = "Surplus price applied before taxes (tax wording not stated by retailer).";
+    const es =
+      "Excedentes aplicados antes de impuestos (la comercializadora no especifica fiscalidad).";
+    expect(localizeSurplusNote(en, "es")).toBe(es);
+    expect(
+      localizeSurplusNote(
+        "Includes optional free solar add-on. " + en + " Surplus credit capped at the energy term.",
+        "es",
+      ),
+    ).toBe(
+      "Incluye el servicio opcional gratuito de compensación de excedentes. " +
+        es +
+        " La compensación se limita al importe del término de energía.",
     );
   });
 });
