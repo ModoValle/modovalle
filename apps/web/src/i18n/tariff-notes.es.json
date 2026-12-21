@@ -1341,5 +1341,8 @@
   "ff91a0a2dd2a07fe": "'Te permite desviar el dinero generado por tus placas a tus otras residencias.'",
   "ffab6026d110bed6": "Consumo de electricidad gratis cada Navidad (22/12 a 06/01)",
   "ffcf55bd2aa4c0f8": "Precio excedentes publicado como 'OMIE': 'Los excedentes se remuneran al precio que marque OMIE en las horas solares.' compensa el 100% de los excedentes generados ('Compensar el 100% de los excedentes generados').",
-  "ffe9d093bcb64c74": "potencia en €/kW sin período publicado"
+  "ffe9d093bcb64c74": "potencia en €/kW sin período publicado",
+  "e34a078619bb16f0": "Tarifa de gas natural indexada a MIBGAS-ES con revisión semanal para RL.1 (0-5.000 kWh/año), RL.2 (5.000-15.000 kWh/año) y RL.3 (15.000-50.000 kWh/año). La baja anticipada conlleva una indemnización diaria por el plazo restante. La misma página publica también tarifas separadas para plantas satélite (RLPS.1-RLPS.3).",
+  "4f7879057daba8ea": "Facturación mensual energía = Tpf + (Tpv + Tgv) x Consumo mensual (KWh/mes), donde Tgv = Precio MIBGAS-ES mes de facturación + A. Parámetros publicados sin impuestos para la semana 52 (2026-12-21 a 2026-12-27): RL.1 Tpv 0,021829, A 0,033172, Tgv de referencia 0,115562 €/kWh; RL.2 Tpv 0,019614, A 0,025101, Tgv de referencia 0,107491 €/kWh; RL.3 Tpv 0,016127, A 0,023303, Tgv de referencia 0,105693 €/kWh.",
+  "a1e99cfa2ad57a72": "El término variable se divide en peajes y otros costes (Tpv: RL.1 0,021829, RL.2 0,019614, RL.3 0,016127 €/kWh) más el precio del gas indexado a MIBGAS-ES con revisión semanal, que incluye el coeficiente A (Tgv de referencia de la semana 52, basado en MIBGAS-ES del 2026-11-21 al 2026-12-20: RL.1 0,115562 con A 0,033172; RL.2 0,107491 con A 0,025101; RL.3 0,105693 con A 0,023303 €/kWh)."
 }
