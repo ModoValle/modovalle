@@ -62,10 +62,12 @@ export function tariffsSentence(result: LoadResult, locale: Locale): string | nu
 
 function tariffsItem(result: LoadResult, locale: Locale): string {
   const sentence = tariffsSentence(result, locale);
-  const href = locale === "es" ? "/tarifas/" : "/en/tariffs/";
-  const link = `<a href="${href}">${escapeHtml(STRINGS[locale].catalogLink)}</a>`;
+  const cmpHref = locale === "es" ? "/comparador/" : "/en/comparator/";
+  const catHref = locale === "es" ? "/tarifas/" : "/en/tariffs/";
+  const cmpLink = `<a href="${cmpHref}">${escapeHtml(STRINGS[locale].comparatorLink)}</a>`;
+  const catLink = `<a href="${catHref}">${escapeHtml(STRINGS[locale].catalogLink)}</a>`;
   if (sentence === null) return "";
-  return "        <li><p>" + sentence + " " + link + ".</p></li>\n";
+  return "        <li><p>" + sentence + " " + cmpLink + " · " + catLink + ".</p></li>\n";
 }
 
 function renderLangSwitcher(locale: Locale): string {
@@ -110,7 +112,13 @@ export function renderPage(locale: Locale, result: LoadResult): string {
           <img class="brand-mark" src="/icon.svg" alt="" width="28" height="28" />
           <span class="wordmark"><strong>modo</strong>valle</span>
         </a>
-        ${renderLangSwitcher(locale)}
+        <div class="header-right">
+          <nav class="site-nav" aria-label="${locale === "es" ? "Navegación" : "Navigation"}">
+            <a href="${locale === "es" ? "/comparador/" : "/en/comparator/"}">${t.navComparator}</a>
+            <a href="${locale === "es" ? "/tarifas/" : "/en/tariffs/"}">${t.navTariffs}</a>
+          </nav>
+          ${renderLangSwitcher(locale)}
+        </div>
       </div>
     </header>
 

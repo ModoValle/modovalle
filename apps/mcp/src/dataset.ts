@@ -1,3 +1,4 @@
+import { normaliseText } from "@modovalle/calculator/engine";
 /**
  * In-memory dataset for the MCP server.
  *
@@ -83,15 +84,7 @@ export interface Dataset {
   data_commit_url: string | null;
 }
 
-/** Lowercase, strip accents and collapse whitespace and punctuation used in searches. */
-export function normaliseText(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/\p{M}+/gu, "")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
-}
+export { normaliseText };
 
 /** Names of the commercial brands listed in a retailer record (brands[].name). */
 export function brandNames(record: RetailerRecord): string[] {

@@ -21,6 +21,9 @@ export interface Strings {
   /** Tariff counts sentence: {e} electricity tariffs and {g} gas tariffs. */
   tariffsLine: string;
   catalogLink: string;
+  comparatorLink: string;
+  navComparator: string;
+  navTariffs: string;
   freeLine: string;
   contributeBefore: string;
   contributeData: string;
@@ -59,6 +62,9 @@ const es: Strings = {
   tariffsLine:
     "También recogemos {e} tarifas de luz y {g} de gas, del mercado libre y reguladas (PVPC y TUR).",
   catalogLink: "Ver catálogo de tarifas",
+  comparatorLink: "Comparar tarifas",
+  navComparator: "Comparador",
+  navTariffs: "Tarifas",
   freeLine: "Es gratis.",
   contributeBefore: "Puedes colaborar: los datos están en ",
   contributeData: "ModoValle/data",
@@ -98,6 +104,9 @@ const en: Strings = {
   tariffsLine:
     "We also collect {e} electricity tariffs and {g} gas tariffs, free-market and regulated (PVPC and TUR).",
   catalogLink: "Browse tariff directory",
+  comparatorLink: "Compare tariffs",
+  navComparator: "Comparator",
+  navTariffs: "Tariffs",
   freeLine: "It is free.",
   contributeBefore: "You can contribute: the data lives in ",
   contributeData: "ModoValle/data",
