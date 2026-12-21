@@ -15,6 +15,7 @@ import {
   type CatalogBundle,
 } from "./catalog.js";
 import {
+  extractTranslatableStrings,
   findUntranslatedStrings,
   hashNoteText,
   normaliseNoteText,
@@ -180,5 +181,111 @@ describe("catalog SEO pages (Option B)", async () => {
     expect(robots).toContain("User-agent: *");
     expect(robots).toContain("Allow: /");
     expect(robots).toContain("Sitemap: https://modovalle.app/sitemap.xml");
+  });
+});
+
+describe("tariff-notes.es.json integrity and enum leak audit", async () => {
+  const bundle = await loadRealBundle();
+  const index = buildCatalogIndex(bundle);
+  const dict = JSON.parse(
+    await readFile(resolve(import.meta.dirname, "../i18n/tariff-notes.es.json"), "utf8"),
+  ) as Record<string, string>;
+  const allRecords = [
+    ...(bundle.tariffs ?? []).map((t) => t.record),
+    ...(bundle.gas_tariffs ?? []).map((t) => t.record),
+  ];
+  const srcByHash = extractTranslatableStrings(allRecords);
+
+  it("preserves every numeric token and critical unit across all 1,343 Spanish translations", () => {
+    const numRe = /\b\d+(?:[.,]\d+)?\b/g;
+    const tokenRe =
+      /\b(?:RL\.[1-8]|2\.0TD|3\.0TD|6\.1TD|OMIE|MIBGAS|PVPC|TUR|CUPS|TED\/\d+\/\d+)\b/g;
+    const numErrors: string[] = [];
+    const unitErrors: string[] = [];
+
+    for (const [hash, en] of srcByHash.entries()) {
+      const es = dict[hash] ?? "";
+      const srcNums = (en.match(numRe) ?? []).map((n) => n.replace(",", ".")).sort();
+      const esNums = (es.match(numRe) ?? []).map((n) => n.replace(",", ".")).sort();
+      if (JSON.stringify(srcNums) !== JSON.stringify(esNums)) {
+        numErrors.push(hash);
+      }
+      if (/€\/kW\d|\bkW\d+\b/i.test(es)) {
+        unitErrors.push(hash);
+      }
+      for (const tok of new Set(en.match(tokenRe) ?? [])) {
+        if (!es.includes(tok)) {
+          unitErrors.push(`${hash}:${tok}`);
+        }
+      }
+    }
+
+    expect(numErrors).toEqual([]);
+    expect(unitErrors).toEqual([]);
+  });
+
+  it("contains zero broken machine-translation calques or artifacts across all entries", () => {
+    const forbidden: [string, RegExp][] = [
+      ["Tasa reglamentada/regulada", /\btasa (?:reglamentada|regulada)\b/i],
+      ["plazo fijo/variable", /\bplazo (?:fijo|variable)\b/i],
+      ["social bono", /\bsocial bono\b/i],
+      ["financiación social gratuita", /\bfinanciaci[oó]n social gratuita\b/i],
+      ["superávit", /\bsuper[aá]vit\b/i],
+      ["indizado", /\bindizad[oa]s?\b/i],
+      ["corrupted €/kW<digit>", /€\/kW\d/i],
+      ["Costo", /\bCosto\b/],
+      ["Pagina sin tilde", /\bPagina\b/],
+      ["precios lee", /\bprecios lee\b/i],
+      ["QTOK artifact", /QTOK/i],
+      ["Silencio pipe artifact", /\bSilencio\b/],
+      ["arancel calque", /\barancel(?:es)?\b/i],
+      ["ex-tax leftover", /\bex-tax\b/i],
+    ];
+
+    const hits: string[] = [];
+    for (const [hash, es] of Object.entries(dict)) {
+      for (const [label, re] of forbidden) {
+        if (re.test(es)) hits.push(`${hash}:${label}`);
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it("leaks zero raw English enum values across all 469 rendered tariff pages (ES and EN)", () => {
+    const leaked: string[] = [];
+    const rawEnumRe =
+      /\(other\)|>other<|>unknown<|eur_kw_day|eur_kw_month|eur_kw_year|eur_kw_no_period|eur_month|eur_day|eur_year|eur_kwh|energy_term|own_bands|p1p2p3|regulated_tur|time_of_use|flat_fee|not_published/;
+
+    for (const entry of [...index.electricityTariffs, ...index.gasTariffs]) {
+      for (const locale of ["es", "en"] as const) {
+        const html = renderTariffPage(entry, index, locale, ASSETS);
+        // Strip JSON-LD, source MCP snippet, and (for EN only) raw author review notes
+        const visible = html
+          .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "")
+          .replace(/<code>[\s\S]*?<\/code>/g, "")
+          .replace(/href="[^"]*"/g, "")
+          .replace(
+            locale === "en"
+              ? /<p class="mod-footnote"><strong>Review note:<\/strong>[\s\S]*?<\/p>/g
+              : /$^/,
+            "",
+          )
+          .replace(
+            locale === "en"
+              ? /<section class="mod-card"><h2>Price notes<\/h2>[\s\S]*?<\/section>/g
+              : /$^/,
+            "",
+          );
+        const cleaned =
+          locale === "en"
+            ? visible.replace(/<p class="cond-text"[^>]*>[\s\S]*?<\/p>/g, "")
+            : visible;
+        const m = rawEnumRe.exec(cleaned);
+        if (m) {
+          leaked.push(`${locale}:${entry.retailerId}/${entry.tariffId}:${m[0]}`);
+        }
+      }
+    }
+    expect(leaked).toEqual([]);
   });
 });

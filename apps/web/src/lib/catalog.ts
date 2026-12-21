@@ -177,23 +177,45 @@ function fmtDate(iso: string | null, locale: Locale): string {
   });
 }
 
+const KNOWN_INDICES = new Set(["OMIE", "MIBGAS", "PVPC"]);
+
+function knownIndexName(indexed: Rec | null): string | null {
+  const raw = str(indexed?.index);
+  return raw && KNOWN_INDICES.has(raw) ? raw : null;
+}
+
+function energyPeriodsLabel(ep: string | null, locale: Locale): string {
+  if (locale === "es") {
+    if (ep === "hourly") return "Precio horario (24h)";
+    if (ep === "p1p2p3") return "3 periodos (P1, P2, P3)";
+    if (ep === "single") return "Precio único (24h)";
+    if (ep === "own_bands") return "Tramos propios";
+    return "—";
+  }
+  if (ep === "hourly") return "Hourly price (24h)";
+  if (ep === "p1p2p3") return "3 periods (P1, P2, P3)";
+  if (ep === "single") return "Single price (24h)";
+  if (ep === "own_bands") return "Custom time bands";
+  return "—";
+}
+
 function pricingLabel(t: Rec, locale: Locale): string {
   const pt = str(t.pricing_type);
-  const indexed = obj(t.indexed);
+  const idx = knownIndexName(obj(t.indexed));
   if (locale === "es") {
     if (pt === "fixed") return "Precio fijo";
     if (pt === "time_of_use") return "Fija por tramos (3 periodos)";
-    if (pt === "indexed") return "Indexada (" + (str(indexed?.index) ?? "mercado") + ")";
+    if (pt === "indexed") return idx ? "Indexada (" + idx + ")" : "Indexada";
     if (pt === "flat_fee") return "Tarifa plana";
     if (pt === "regulated_tur") return "Regulada (TUR)";
-    return pt ?? "Sin especificar";
+    return "Sin especificar";
   }
   if (pt === "fixed") return "Fixed price";
   if (pt === "time_of_use") return "Time of use (3 periods)";
-  if (pt === "indexed") return "Indexed (" + (str(indexed?.index) ?? "market") + ")";
+  if (pt === "indexed") return idx ? "Indexed (" + idx + ")" : "Indexed";
   if (pt === "flat_fee") return "Flat fee";
   if (pt === "regulated_tur") return "Regulated (TUR)";
-  return pt ?? "Unspecified";
+  return "Unspecified";
 }
 
 function taxBasisLabel(t: Rec, locale: Locale): string {
@@ -231,7 +253,8 @@ function powerUnitLabel(u: string | null, locale: Locale): string {
   if (u === "eur_kw_day") return locale === "es" ? "€/kW·día" : "€/kW·day";
   if (u === "eur_kw_month") return locale === "es" ? "€/kW·mes" : "€/kW·month";
   if (u === "eur_kw_year") return locale === "es" ? "€/kW·año" : "€/kW·year";
-  return u ?? "—";
+  if (u === "eur_kw_no_period") return "€/kW";
+  return "";
 }
 
 function feeUnitLabel(u: string | null, locale: Locale): string {
@@ -239,7 +262,7 @@ function feeUnitLabel(u: string | null, locale: Locale): string {
   if (u === "eur_day") return locale === "es" ? "€/día" : "€/day";
   if (u === "eur_year") return locale === "es" ? "€/año" : "€/year";
   if (u === "eur_kwh") return "€/kWh";
-  return u ?? "";
+  return "";
 }
 
 function safeJsonLd(data: unknown): string {
@@ -403,7 +426,7 @@ function renderElectricityModules(
   };
 
   if (pt === "indexed") {
-    const idxName = str(indexed?.index) ?? (es ? "Mercado mayorista" : "Wholesale market");
+    const idxName = knownIndexName(indexed) ?? (es ? "Mercado mayorista" : "Wholesale market");
     const margin = num(indexed?.margin_eur_kwh);
     energyRows.push([es ? "Índice de referencia" : "Reference index", idxName, ""]);
     energyRows.push([
@@ -417,11 +440,7 @@ function renderElectricityModules(
     ]);
     energyRows.push([
       es ? "Estructura" : "Structure",
-      str(t.energy_periods) === "hourly"
-        ? es
-          ? "Precio horario (24h)"
-          : "Hourly price (24h)"
-        : (str(t.energy_periods) ?? "—"),
+      energyPeriodsLabel(str(t.energy_periods), locale),
       "",
     ]);
     kpiEnergy = {
@@ -586,7 +605,13 @@ function renderElectricityModules(
             ? es
               ? "Factura (hasta 0 €)"
               : "Bill (down to €0)"
-            : (str(sc.cap) ?? (es ? "No especificado" : "Not stated")),
+            : str(sc.cap) === "other"
+              ? es
+                ? "Según condiciones"
+                : "See conditions"
+              : es
+                ? "No especificado"
+                : "Not stated",
       ],
     ];
     if (hasVB && vb) {
