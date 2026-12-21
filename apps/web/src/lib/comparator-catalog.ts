@@ -29,7 +29,10 @@ export interface CompactRetailer {
   display_name: string;
   brands?: { name: string }[];
   electricity?: { scope?: unknown };
+  gas?: { scope?: unknown };
   service_area?: unknown;
+  /** Only present (as true) when the retailer requires membership. */
+  membership_required?: true;
 }
 
 export interface ComparatorPayload {
@@ -176,8 +179,15 @@ export function buildComparatorPayload(bundle: RawBundleInput): ComparatorPayloa
     if (elecBlock && elecBlock.scope !== undefined) {
       compact.electricity = { scope: elecBlock.scope };
     }
-    if (rec.service_area !== undefined) {
+    const gasBlock = obj(rec.gas);
+    if (gasBlock && Array.isArray(gasBlock.scope) && gasBlock.scope.length > 0) {
+      compact.gas = { scope: gasBlock.scope };
+    }
+    if (rec.service_area !== undefined && rec.service_area !== null) {
       compact.service_area = rec.service_area;
+    }
+    if (obj(rec.membership_required)?.required === true || rec.membership_required === true) {
+      compact.membership_required = true;
     }
     retailers.push(compact);
   }
@@ -230,6 +240,8 @@ export function hydrateComparatorDataset(payload: ComparatorPayload): HydratedCo
     if (r.brands) record.brands = r.brands;
     if (r.electricity) record.electricity = r.electricity;
     if (r.service_area !== undefined) record.service_area = r.service_area;
+    if (r.gas) record.gas = r.gas;
+    if (r.membership_required) record.membership_required = true;
     byId.set(r.id, { record });
     displayNames.set(r.id, r.display_name);
   }

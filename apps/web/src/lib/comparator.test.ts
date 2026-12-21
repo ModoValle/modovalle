@@ -16,7 +16,11 @@ import {
   type RawBundleInput,
 } from "./comparator-catalog.js";
 import { renderComparatorPage } from "./comparator-page.js";
-import { renderComparatorApp } from "./comparator-render.js";
+import {
+  renderComparatorApp,
+  renderComparatorResults,
+  visiblePresets,
+} from "./comparator-render.js";
 import {
   DEFAULT_STATE,
   HOUSEHOLD_PRESETS,
@@ -25,6 +29,8 @@ import {
   serializeComparatorQuery,
   type ComparatorState,
 } from "./comparator-state.js";
+import { computeComparatorResults } from "./comparator-state.js";
+import { isRegionalOrLocal } from "./retailer-scope.js";
 
 const BUNDLE_PATH = resolve(import.meta.dirname, "../../../mcp/generated/data-bundle.json");
 
@@ -199,6 +205,7 @@ describe("comparator URL query state", () => {
       includeTaxes: false,
       noPermanence: true,
       fixedOnly: true,
+      nationalOnly: true,
     };
     const qs = serializeComparatorQuery(custom);
     expect(qs.startsWith("?")).toBe(true);
@@ -276,5 +283,80 @@ describe("comparator HTML SEO, OG, hreflang, sitemap, and copy rules", () => {
     const xml = renderSitemapXml(buildCatalogIndex(raw));
     expect(xml).toContain("<loc>https://modovalle.app/comparador/</loc>");
     expect(xml).toContain("<loc>https://modovalle.app/en/comparator/</loc>");
+  });
+});
+
+describe("comparator household presets per mode", () => {
+  it("hides the solar preset in gas mode and shows it in electricity and dual modes", async () => {
+    expect(visiblePresets("gas").map((p) => p.id)).toEqual(["flat", "house"]);
+    expect(visiblePresets("luz").map((p) => p.id)).toEqual(["flat", "house", "solar"]);
+    expect(visiblePresets("dual").map((p) => p.id)).toEqual(["flat", "house", "solar"]);
+    const raw = await loadRawBundle();
+    const hydrated = hydrateComparatorDataset(buildComparatorPayload(raw));
+    const gasHtml = renderComparatorApp({ ...DEFAULT_STATE, mode: "gas" }, hydrated, "es");
+    expect(gasHtml).not.toContain('data-preset="solar"');
+    const luzHtml = renderComparatorApp(DEFAULT_STATE, hydrated, "en");
+    expect(luzHtml).toContain('data-preset="solar"');
+  });
+});
+
+describe("comparator national-first ordering", () => {
+  async function hydrated() {
+    return hydrateComparatorDataset(buildComparatorPayload(await loadRawBundle()));
+  }
+  const isRegional = (h: Awaited<ReturnType<typeof hydrated>>, id: string) =>
+    isRegionalOrLocal(h.dataset.byId.get(id)?.record);
+
+  it("parses and serializes nat=1", () => {
+    expect(parseComparatorQuery("?nat=1").nationalOnly).toBe(true);
+    expect(parseComparatorQuery("").nationalOnly).toBe(false);
+    expect(serializeComparatorQuery({ ...DEFAULT_STATE, nationalOnly: true })).toBe("?nat=1");
+  });
+
+  it("ranks national tariffs first and regional/local ones separately (luz and gas)", async () => {
+    const h = await hydrated();
+    for (const mode of ["luz", "gas"] as const) {
+      const res = computeComparatorResults({ ...DEFAULT_STATE, mode }, h.dataset);
+      if (res.main.mode === "dual" || res.main.data.error) throw new Error("unexpected");
+      expect(res.main.data.results.length).toBeGreaterThan(0);
+      expect(res.main.data.results.every((r) => !isRegional(h, r.retailer_id))).toBe(true);
+      const reg = res.regional;
+      if (!reg || reg.mode === "dual" || reg.data.error) throw new Error("missing regional");
+      expect(reg.data.results.every((r) => isRegional(h, r.retailer_id))).toBe(true);
+      const totals = reg.data.results.map((r) => r.breakdown.total_annual_eur);
+      expect(totals).toEqual([...totals].sort((a, b) => a - b));
+    }
+    const html = renderComparatorResults(DEFAULT_STATE, h, "es");
+    const regionalAt = html.indexOf('class="cmp-regional"');
+    expect(regionalAt).toBeGreaterThan(html.indexOf("Mejor opción"));
+    expect(html).toContain("Ámbito local o autonómico");
+    expect(renderComparatorResults(DEFAULT_STATE, h, "en")).toContain("Regional & local tariffs");
+  });
+
+  it("keeps the dual best split on national retailers", async () => {
+    const h = await hydrated();
+    const res = computeComparatorResults({ ...DEFAULT_STATE, mode: "dual" }, h.dataset);
+    if (res.main.mode !== "dual" || res.main.data.error) throw new Error("unexpected");
+    const best = res.main.data.best_separate;
+    expect(best).not.toBeNull();
+    if (best) {
+      expect(isRegional(h, best.electricity.retailer_id)).toBe(false);
+      expect(isRegional(h, best.gas.retailer_id)).toBe(false);
+    }
+    expect(res.main.data.same_retailer_rankings.every((p) => !isRegional(h, p.retailer_id))).toBe(
+      true,
+    );
+    expect(res.dualAll).not.toBeNull();
+  });
+
+  it("hides regional/local tariffs when nat=1", async () => {
+    const h = await hydrated();
+    for (const mode of ["luz", "gas", "dual"] as const) {
+      const state = { ...DEFAULT_STATE, mode, nationalOnly: true };
+      const res = computeComparatorResults(state, h.dataset);
+      expect(res.regional).toBeNull();
+      expect(res.dualAll).toBeNull();
+      expect(renderComparatorResults(state, h, "es")).not.toContain("cmp-regional");
+    }
   });
 });

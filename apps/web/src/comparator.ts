@@ -246,6 +246,10 @@ if (root) {
         state = { ...state, fixedOnly: (el as HTMLInputElement).checked };
         break;
       }
+      case "nationalOnly": {
+        state = { ...state, nationalOnly: (el as HTMLInputElement).checked };
+        break;
+      }
       default:
         return;
     }

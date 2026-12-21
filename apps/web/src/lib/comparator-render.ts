@@ -14,6 +14,7 @@ import type {
 import { escapeHtml } from "./html.js";
 import type { Locale } from "./i18n.js";
 import type { HydratedComparatorData } from "./comparator-catalog.js";
+import { retailerBadges } from "./retailer-scope.js";
 import {
   HOUSEHOLD_PRESETS,
   computeComparatorResults,
@@ -25,6 +26,11 @@ import {
 } from "./comparator-state.js";
 
 const INITIAL_LIMIT = 15;
+
+/** Presets shown for a mode: the solar preset only applies when electricity is compared. */
+export function visiblePresets(mode: ComparatorMode) {
+  return HOUSEHOLD_PRESETS.filter((p) => mode !== "gas" || p.id !== "solar");
+}
 
 export function comparatorPath(locale: Locale): string {
   return locale === "es" ? "/comparador/" : "/en/comparator/";
@@ -141,6 +147,7 @@ function permLabel(perm: boolean | null, months: number | null, locale: Locale):
 
 function deltaText(diff: number, locale: Locale): string {
   if (Math.abs(diff) < 0.5) return "= #1";
+  if (diff < 0) return "-" + formatEur0(-diff, locale) + "/" + (locale === "es" ? "año" : "yr");
   return `+${formatEur0(diff, locale)}/${locale === "es" ? "año" : "yr"}`;
 }
 
@@ -342,7 +349,20 @@ export function renderComparatorResults(
   showAll = false,
 ): string {
   const es = locale === "es";
-  const computed = computeComparatorResults(state, hydrated.dataset);
+  const results = computeComparatorResults(state, hydrated.dataset);
+  const computed = results.main;
+  const badgesFor = (retailerId: string): string =>
+    retailerBadges(hydrated.dataset.byId.get(retailerId)?.record, locale)
+      .map((b) => '<span class="tag tag-scope">' + escapeHtml(b) + "</span>")
+      .join("");
+  const regionalHead =
+    '<p class="cmp-sec-label">' +
+    (es ? "Ámbito local o autonómico" : "Regional & local tariffs") +
+    '</p><p class="muted cmp-regional-note">' +
+    (es
+      ? "Solo se pueden contratar en una comunidad autónoma o localidad. De más barata a más cara; la diferencia es respecto a la mejor opción nacional."
+      : "Only available in one region or town. Cheapest first; differences are against the best national option.") +
+    "</p>";
   const displayNames = hydrated.displayNames;
 
   if (computed.data.error) {
@@ -352,6 +372,7 @@ export function renderComparatorResults(
   // --- DUAL MODE ---
   if (computed.mode === "dual") {
     const d = computed.data;
+    type Pair = (typeof d.same_retailer_rankings)[number];
     const best = d.best_separate;
     const headCount = es
       ? `${d.electricity_comparable_count} luz · ${d.gas_comparable_count} gas · ${d.comparable_same_retailer_count} con ambas`
@@ -412,25 +433,26 @@ export function renderComparatorResults(
         ? d.same_retailer_rankings
         : d.same_retailer_rankings.slice(0, INITIAL_LIMIT);
       html += `<p class="cmp-sec-label">${es ? "Luz y gas con la misma comercializadora" : "Electricity and gas with the same retailer"}</p>`;
-      html += visible
-        .map((pair, i) => {
-          const rName =
-            displayNames.get(pair.retailer_id) ?? pair.retailer_name ?? pair.retailer_id;
-          const delta =
-            pair.delta_vs_best_separate_eur === null
-              ? ""
-              : pair.delta_vs_best_separate_eur < -0.5
-                ? `<div class="cmp-m cmp-delta">-${formatEur0(Math.abs(pair.delta_vs_best_separate_eur), locale)}/${es ? "año" : "yr"}</div>`
-                : `<div class="cmp-m cmp-delta">${deltaText(pair.delta_vs_best_separate_eur, locale)}</div>`;
-          const dualBadge = pair.uses_dual_bundle
-            ? `<span class="tag tag-solid">${es ? "Pack dual" : "Dual bundle"}</span>`
-            : "";
-          return `<article class="cmp-card">
+      html += visible.map((pair, i) => renderPairCard(pair, i)).join("");
+    }
+    function renderPairCard(pair: Pair, i: number): string {
+      {
+        const rName = displayNames.get(pair.retailer_id) ?? pair.retailer_name ?? pair.retailer_id;
+        const delta =
+          pair.delta_vs_best_separate_eur === null
+            ? ""
+            : pair.delta_vs_best_separate_eur < -0.5
+              ? `<div class="cmp-m cmp-delta">-${formatEur0(Math.abs(pair.delta_vs_best_separate_eur), locale)}/${es ? "año" : "yr"}</div>`
+              : `<div class="cmp-m cmp-delta">${deltaText(pair.delta_vs_best_separate_eur, locale)}</div>`;
+        const dualBadge = pair.uses_dual_bundle
+          ? `<span class="tag tag-solid">${es ? "Pack dual" : "Dual bundle"}</span>`
+          : "";
+        return `<article class="cmp-card">
             <div class="cmp-card-top">
               <div>
                 <h3><span class="mono">${i + 1}</span> ${escapeHtml(rName)}</h3>
                 <p class="cmp-sub">${es ? "Luz" : "Elec"}: ${escapeHtml(pair.electricity.name ?? pair.electricity.tariff_id)} (${formatEur0(pair.electricity.total_annual_eur, locale)}) · Gas: ${escapeHtml(pair.gas.name ?? pair.gas.tariff_id)} (${formatEur0(pair.gas.total_annual_eur, locale)})</p>
-                ${dualBadge ? `<p class="cmp-tags">${dualBadge}</p>` : ""}
+                ${dualBadge || badgesFor(pair.retailer_id) ? `<p class="cmp-tags">${dualBadge}${badgesFor(pair.retailer_id)}</p>` : ""}
               </div>
               <div class="cmp-price-col">
                 <div class="cmp-y mono">${formatEur(pair.total_annual_eur, locale)}</div>
@@ -440,9 +462,9 @@ export function renderComparatorResults(
             </div>
             <details class="cmp-more-bd"><summary>${es ? "Ver desglose y enlaces" : "Show breakdown & links"}</summary>${renderDualLegs(pair.electricity, pair.gas, displayNames, state.includeTaxes, locale)}</details>
           </article>`;
-        })
-        .join("");
-
+      }
+    }
+    if (d.same_retailer_rankings.length > 0) {
       const firstSame = d.same_retailer_rankings[0];
       if (
         best &&
@@ -464,6 +486,42 @@ export function renderComparatorResults(
         }</button></p>`;
       }
     }
+    let regionalHtml = "";
+    const all = results.dualAll;
+    if (all && all.mode === "dual" && !all.data.error && all.data.best_separate) {
+      const ab = all.data.best_separate;
+      if (!best || ab.total_annual_eur < best.total_annual_eur - 0.5) {
+        const aE = displayNames.get(ab.electricity.retailer_id) ?? ab.electricity.retailer_id;
+        const aG = displayNames.get(ab.gas.retailer_id) ?? ab.gas.retailer_id;
+        const tags = [
+          ...new Set([badgesFor(ab.electricity.retailer_id), badgesFor(ab.gas.retailer_id)]),
+        ].join("");
+        regionalHtml += `<article class="cmp-card">
+          <div class="cmp-card-top">
+            <div>
+              <h3>${escapeHtml(aE)} + ${escapeHtml(aG)}</h3>
+              <p class="cmp-sub">${es ? "Combinación más barata incluyendo ámbito local o autonómico" : "Cheapest split including regional & local retailers"}</p>
+              ${tags ? `<p class="cmp-tags">${tags}</p>` : ""}
+            </div>
+            <div class="cmp-price-col">
+              <div class="cmp-y mono">${formatEur(ab.total_annual_eur, locale)}</div>
+              <div class="cmp-m mono">${formatEur(ab.total_annual_eur / 12, locale)}/${es ? "mes" : "mo"}</div>
+              ${best ? `<div class="cmp-m cmp-delta">${deltaText(ab.total_annual_eur - best.total_annual_eur, locale)}</div>` : ""}
+            </div>
+          </div>
+          <details class="cmp-more-bd"><summary>${es ? "Ver desglose y enlaces" : "Show breakdown & links"}</summary>${renderDualLegs(ab.electricity, ab.gas, displayNames, state.includeTaxes, locale)}</details>
+        </article>`;
+      }
+    }
+    const regDual = results.regional;
+    if (regDual && regDual.mode === "dual" && !regDual.data.error) {
+      const pairs = showAll
+        ? regDual.data.same_retailer_rankings
+        : regDual.data.same_retailer_rankings.slice(0, INITIAL_LIMIT);
+      regionalHtml += pairs.map((pair, i) => renderPairCard(pair, i)).join("");
+    }
+    if (regionalHtml)
+      html += `<section class="cmp-regional">${regionalHead}${regionalHtml}</section>`;
     return html;
   }
 
@@ -492,7 +550,7 @@ export function renderComparatorResults(
       es
         ? "Ninguna tarifa coincide con estos filtros."
         : "No comparable tariffs match these filters."
-    }</p></div>${renderExcluded(
+    }</p></div>${renderRegionalSection(null)}${renderExcluded(
       computed.data.excluded_count,
       computed.data.candidates,
       computed.data.comparable_count,
@@ -511,11 +569,18 @@ export function renderComparatorResults(
   const medianStr =
     median !== null ? `${es ? "mediana" : "median"} ${formatEur(median, locale)}` : "";
 
-  const cardsHtml = visible
-    .map((item: EstimateResult | GasEstimateResult, i: number) => {
+  const cardsHtml = visible.map((item, i) => renderCard(item, i, bestTotal, true)).join("");
+
+  function renderCard(
+    item: EstimateResult | GasEstimateResult,
+    i: number,
+    baseline: number,
+    ranked: boolean,
+  ): string {
+    {
       const rName = displayNames.get(item.retailer_id) ?? item.retailer_id;
       const total = item.breakdown.total_annual_eur;
-      const diff = total - bestTotal;
+      const diff = total - baseline;
       const bdHtml = isGas
         ? renderGasBreakdown(item.breakdown as GasCostBreakdown, locale, state.includeTaxes)
         : renderElectricityBreakdown(item.breakdown as Breakdown, locale, state.includeTaxes);
@@ -523,18 +588,18 @@ export function renderComparatorResults(
         i < 3
           ? bdHtml
           : `<details class="cmp-more-bd"><summary>${es ? "Ver desglose" : "Show breakdown"}</summary>${bdHtml}</details>`;
-      return `<article class="cmp-card${i === 0 ? " cmp-card-first" : ""}">
+      return `<article class="cmp-card${ranked && i === 0 ? " cmp-card-first" : ""}">
         <div class="cmp-card-top">
           <div>
             <h3><span class="mono">#${i + 1}</span> ${escapeHtml(rName)}${item.brand ? ` · ${escapeHtml(item.brand)}` : ""}</h3>
             <p class="cmp-sub">${escapeHtml(item.name ?? item.tariff_id)}</p>
-            <p class="cmp-tags"><span class="tag">${escapeHtml(pricingLabel(item.pricing_type, locale))}</span><span class="tag">${escapeHtml(permLabel(item.permanence, item.permanence_months, locale))}</span></p>
+            <p class="cmp-tags"><span class="tag">${escapeHtml(pricingLabel(item.pricing_type, locale))}</span><span class="tag">${escapeHtml(permLabel(item.permanence, item.permanence_months, locale))}</span>${badgesFor(item.retailer_id)}</p>
           </div>
           <div class="cmp-price-col">
             <div class="cmp-y mono">${formatEur(total, locale)}</div>
             <div class="cmp-m mono">${formatEur(total / 12, locale)}/${es ? "mes" : "mo"}</div>
             ${
-              i === 0
+              ranked && i === 0
                 ? `<div class="cmp-m"><span class="tag tag-solid">${es ? "Mejor opción" : "Best option"}</span></div>`
                 : `<div class="cmp-m cmp-delta">${deltaText(diff, locale)}</div>`
             }
@@ -543,8 +608,24 @@ export function renderComparatorResults(
         ${bodyBd}
         ${renderLinks(locale, supply, item.retailer_id, item.tariff_id, item.url)}
       </article>`;
-    })
-    .join("");
+    }
+  }
+
+  function renderRegionalSection(baseline: number | null): string {
+    const reg = results.regional;
+    if (!reg || reg.mode === "dual" || reg.data.error) return "";
+    const rl: (EstimateResult | GasEstimateResult)[] = reg.data.results;
+    if (rl.length === 0) return "";
+    const base = baseline ?? rl[0]?.breakdown.total_annual_eur ?? 0;
+    const rv = showAll ? rl : rl.slice(0, INITIAL_LIMIT);
+    const more =
+      !showAll && rl.length > INITIAL_LIMIT
+        ? `<p class="cmp-show-all-wrap"><button type="button" class="cmp-btn" data-action="show-all">${
+            es ? `Ver las ${rl.length} tarifas locales` : `Show all ${rl.length} regional tariffs`
+          }</button></p>`
+        : "";
+    return `<section class="cmp-regional">${regionalHead}${rv.map((it, i) => renderCard(it, i, base, false)).join("")}${more}</section>`;
+  }
 
   const showAllBtn =
     !showAll && list.length > INITIAL_LIMIT
@@ -553,7 +634,7 @@ export function renderComparatorResults(
         }</button></p>`
       : "";
 
-  return `${taxNote}<div class="cmp-res-head"><p>${headerLine}</p><p class="muted mono cmp-res-meta">${medianStr}</p></div>${cardsHtml}${showAllBtn}${renderExcluded(
+  return `${taxNote}<div class="cmp-res-head"><p>${headerLine}</p><p class="muted mono cmp-res-meta">${medianStr}</p></div>${cardsHtml}${showAllBtn}${renderRegionalSection(bestTotal)}${renderExcluded(
     computed.data.excluded_count,
     computed.data.candidates,
     computed.data.comparable_count,
@@ -595,10 +676,12 @@ export function renderComparatorApp(
 
   const presetsHtml =
     `<p class="cmp-k">${es ? "Hogares tipo" : "Household presets"}</p><div class="cmp-presets">` +
-    HOUSEHOLD_PRESETS.map(
-      (p) =>
-        `<button type="button" data-preset="${p.id}" aria-pressed="${activePreset === p.id ? "true" : "false"}">${escapeHtml(es ? p.labelEs : p.labelEn)}</button>`,
-    ).join("") +
+    visiblePresets(state.mode)
+      .map(
+        (p) =>
+          `<button type="button" data-preset="${p.id}" aria-pressed="${activePreset === p.id ? "true" : "false"}">${escapeHtml(es ? p.labelEs : p.labelEn)}</button>`,
+      )
+      .join("") +
     "</div>";
 
   const toll = effectiveGasToll(state);
@@ -655,6 +738,7 @@ export function renderComparatorApp(
       ${advGas}
       <label class="cmp-chk cmp-span2"><input type="checkbox" name="noPermanence"${state.noPermanence ? " checked" : ""} /> ${es ? "Solo sin permanencia" : "No lock-in only"}</label>
       <label class="cmp-chk cmp-span2"><input type="checkbox" name="fixedOnly"${state.fixedOnly ? " checked" : ""} /> ${es ? "Solo precio fijo" : "Fixed price only"}</label>
+      <label class="cmp-chk cmp-span2"><input type="checkbox" name="nationalOnly"${state.nationalOnly ? " checked" : ""} /> ${es ? "Solo ámbito nacional" : "National coverage only"}</label>
     </div>
   </details>`;
 
