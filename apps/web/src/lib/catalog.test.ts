@@ -101,10 +101,8 @@ describe("catalog SEO pages (Option B)", async () => {
     const ld = extractJsonLd(esHtml) as Record<string, unknown>[];
     expect(ld).toHaveLength(2);
     expect(ld[0]?.["@type"]).toBe("BreadcrumbList");
-    expect(ld[1]?.["@type"]).toBe("Product");
-    const offers = ld[1]?.offers as Record<string, unknown>;
-    expect(offers.priceCurrency).toBe("EUR");
-    expect(typeof offers.price).toBe("number");
+    expect(ld[1]?.["@type"]).toBe("Service");
+    expect(ld[1]).not.toHaveProperty("offers");
   });
 
   it("renders 3-period + solar electricity tariff cleanly", () => {
@@ -131,9 +129,8 @@ describe("catalog SEO pages (Option B)", async () => {
     expect(esHtml).toContain("Cuotas");
 
     const ld = extractJsonLd(esHtml) as Record<string, unknown>[];
-    const offers = ld[1]?.offers as Record<string, unknown>;
-    expect(offers.priceCurrency).toBe("EUR");
-    expect(offers.price).toBeUndefined();
+    expect(ld[1]?.["@type"]).toBe("Service");
+    expect(ld[1]).not.toHaveProperty("offers");
   });
 
   it("renders regulated TUR gas tariff with RL.1-RL.3 toll table (ES + EN)", () => {
@@ -337,7 +334,7 @@ describe("SEO metadata: brand titles, social tags and descriptions", async () =>
     if (!entry) return;
     const html = renderTariffPage(entry, index, "es", ASSETS);
     const title = /<title>(.*?)<\/title>/.exec(html)?.[1] ?? "";
-    expect(title).toBe("Discriminación Horaria de A Tu Lado Energía (Luz) · Modo Valle");
+    expect(title).toBe("Discriminación Horaria de A tu lado Energía (Luz) · Modo Valle");
     expect(title).not.toContain("HIDROELÉCTRICA");
     expect(meta(html, "property", "og:title")).toBe(title);
     for (const page of allPages) {
@@ -489,5 +486,61 @@ describe("commercial_name display precedence and retailer traceability", () => {
     expect(retEs).toContain("CIF: B25000001");
     expect(retEn).toContain("Legal name: COMERCIALIZADORA AGROPECUARIA, S.L.");
     expect(retEn).toContain("Tax ID (CIF): B25000001");
+  });
+});
+
+describe("tariff JSON-LD: Service instead of Product", async () => {
+  const bundle = await loadRealBundle();
+  const index = buildCatalogIndex(bundle);
+
+  it("emits a Service with the required fields and an intact BreadcrumbList (electricity and gas, ES and EN)", () => {
+    const cases = [
+      {
+        entry: index.electricityTariffs.find(
+          (t) => t.retailerId === "lumisa" && t.tariffId === "lumisa-simple-24h",
+        ),
+        es: "Suministro de electricidad para hogares (2.0TD)",
+        en: "Household electricity supply (2.0TD)",
+      },
+      {
+        entry: index.gasTariffs.find((t) => t.retailerId === "baser" && t.tariffId === "tur"),
+        es: "Suministro de gas natural para hogares (RL.1-RL.3)",
+        en: "Household natural gas supply (RL.1-RL.3)",
+      },
+    ];
+    for (const c of cases) {
+      expect(c.entry).toBeDefined();
+      if (!c.entry) continue;
+      for (const locale of ["es", "en"] as const) {
+        const html = renderTariffPage(c.entry, index, locale, ASSETS);
+        const ld = extractJsonLd(html) as Record<string, unknown>[];
+        expect(ld).toHaveLength(2);
+        const crumbs = ld[0] as { "@type": string; itemListElement: unknown[] };
+        expect(crumbs["@type"]).toBe("BreadcrumbList");
+        expect(crumbs.itemListElement).toHaveLength(4);
+        const svc = ld[1] as Record<string, unknown>;
+        expect(svc["@type"]).toBe("Service");
+        expect(svc).not.toHaveProperty("offers");
+        expect(typeof svc.name).toBe("string");
+        expect(svc.serviceType).toBe(c[locale]);
+        expect(svc.provider).toMatchObject({ "@type": "Organization" });
+        expect(typeof (svc.provider as Record<string, unknown>).name).toBe("string");
+        expect(svc.brand).toMatchObject({ "@type": "Organization" });
+        expect(svc.areaServed).toBe("ES");
+        const canonical = /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1];
+        expect(svc.url).toBe(canonical);
+      }
+    }
+  });
+
+  it("emits no Product or Offer JSON-LD on any tariff page", () => {
+    for (const entry of [...index.electricityTariffs, ...index.gasTariffs]) {
+      for (const locale of ["es", "en"] as const) {
+        const json = JSON.stringify(extractJsonLd(renderTariffPage(entry, index, locale, ASSETS)));
+        expect(json).not.toContain('"Product"');
+        expect(json).not.toContain('"Offer"');
+        expect(json).not.toContain('"offers"');
+      }
+    }
   });
 });

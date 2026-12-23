@@ -999,23 +999,32 @@ export function renderTariffPage(
     ? `Tarifa de ${supplyLabel.toLowerCase()} ${entry.name} de ${displayBrand}:${priceSnippet}${pricingLabel(t, locale)}${lockFragment}.${checkedDate ? ` Datos revisados el ${fmtDate(checkedDate, locale)}.` : ""}`
     : `${supplyLabel} tariff ${entry.name} by ${displayBrand}:${priceSnippet}${pricingLabel(t, locale)}${lockFragment}.${checkedDate ? ` Checked on ${fmtDate(checkedDate, locale)}.` : ""}`;
 
-  const productLd: Rec = {
+  const retailerEntry = index.retailersById.get(entry.retailerId);
+  const providerName = retailerEntry?.legalName ?? retailerName;
+  const providerUrl = retailerEntry?.website ?? null;
+  const serviceType =
+    entry.supply === "electricity"
+      ? es
+        ? "Suministro de electricidad para hogares (2.0TD)"
+        : "Household electricity supply (2.0TD)"
+      : es
+        ? "Suministro de gas natural para hogares (RL.1-RL.3)"
+        : "Household natural gas supply (RL.1-RL.3)";
+  // Service, not Product: tariffs have no single price, and Product/Offer without
+  // a price is reported as an error by Google's product and merchant listing checks.
+  const serviceLd: Rec = {
     "@context": "https://schema.org",
-    "@type": "Product",
+    "@type": "Service",
     name: `${entry.name} — ${displayBrand}`,
-    category:
-      entry.supply === "electricity"
-        ? "Electricity tariff (2.0TD)"
-        : "Natural gas tariff (RL.1-RL.3)",
-    brand: { "@type": "Organization", name: entry.brand ?? retailerName },
-    offers: {
-      "@type": "Offer",
-      priceCurrency: "EUR",
-      ...(supplyPart.offerPrice !== null ? { price: supplyPart.offerPrice } : {}),
-      seller: { "@type": "Organization", name: retailerName },
-      url: SITE_URL + (es ? esPath : enPath),
-      ...(checkedDate ? { dateModified: checkedDate } : {}),
+    serviceType,
+    provider: {
+      "@type": "Organization",
+      name: providerName,
+      ...(providerUrl ? { url: providerUrl } : {}),
     },
+    brand: { "@type": "Organization", name: displayBrand },
+    areaServed: "ES",
+    url: SITE_URL + (es ? esPath : enPath),
   };
 
   return renderCatalogShell({
@@ -1032,7 +1041,7 @@ export function renderTariffPage(
         { name: retailerName, path: retailerPath(locale, entry.retailerId) },
         { name: entry.name, path: es ? esPath : enPath },
       ]),
-      productLd,
+      serviceLd,
     ],
     mainHtml,
   });
