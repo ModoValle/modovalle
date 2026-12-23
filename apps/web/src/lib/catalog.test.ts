@@ -168,7 +168,9 @@ describe("catalog SEO pages (Option B)", async () => {
     expect(esElec).toContain(retailerPath("es", "totalenergies-clientes"));
     expect(esGas).toContain(tariffPath("es", "gas", "baser", "tur"));
     expect(esRet).toContain("/tarifas/luz/totalenergies-clientes/plan-ahora-luz-gas/");
-    expect(extractJsonLd(esRet)).toHaveLength(1);
+    const retLd = extractJsonLd(esRet) as Record<string, unknown>[];
+    expect(retLd).toHaveLength(2);
+    expect(retLd[1]?.["@type"]).toBe("Organization");
   });
 
   it("generates complete sitemap.xml and robots.txt", () => {

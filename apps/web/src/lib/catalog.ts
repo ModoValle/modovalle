@@ -7,6 +7,7 @@ import { retailerDisplayName } from "@modovalle/calculator/engine";
 import { DATA_REPO_URL } from "./retailers.js";
 import { STRINGS, localePath, type Locale } from "./i18n.js";
 import { escapeHtml } from "./html.js";
+import { contactJsonLd, renderContactLinks, resolveRetailerContact } from "./contact-links.js";
 import { renderSocialMeta } from "./social.js";
 import { translateNote } from "./tariff-i18n.js";
 import { tariffNameHints } from "./comparator-catalog.js";
@@ -974,10 +975,13 @@ export function renderTariffPage(
     "</div>";
 
   const displayBrand = entry.brand ?? retailerName;
+  const tariffContact = resolveRetailerContact(retailer?.record, entry.brand);
+  const providerContact = resolveRetailerContact(retailer?.record);
+  const contactHtml = renderContactLinks(tariffContact, locale);
   const mainHtml = `      <p class="breadcrumb"><a href="${localePath(locale)}">Modo Valle</a><span>/</span><a href="${hubPath(locale, entry.supply)}">${supplyLabel}</a><span>/</span><a href="${retailerPath(locale, entry.retailerId)}">${escapeHtml(retailerName)}</a></p>
       <div class="tariff-hero">
         <h1 class="tariff-title">${escapeHtml(entry.name)}</h1>
-        <p class="tariff-retailer"><a href="${retailerPath(locale, entry.retailerId)}">${escapeHtml(displayBrand)}</a></p>
+        <p class="tariff-retailer"><a href="${retailerPath(locale, entry.retailerId)}">${escapeHtml(displayBrand)}</a>${contactHtml ? `<span class="contact-links"> · ${contactHtml}</span>` : ""}</p>
         <div class="badge-row">
           <span class="tag tag-solid">${supplyLabel} · ${entry.supply === "electricity" ? escapeHtml(str(t.access_tariff) ?? "2.0TD") : "RL.1–RL.3"}</span>
           <span class="tag">${escapeHtml(pricingLabel(t, locale))}</span>
@@ -1021,8 +1025,9 @@ export function renderTariffPage(
       "@type": "Organization",
       name: providerName,
       ...(providerUrl ? { url: providerUrl } : {}),
+      ...contactJsonLd(providerContact),
     },
-    brand: { "@type": "Organization", name: displayBrand },
+    brand: { "@type": "Organization", name: displayBrand, ...contactJsonLd(tariffContact) },
     areaServed: "ES",
     url: SITE_URL + (es ? esPath : enPath),
   };
@@ -1076,6 +1081,16 @@ export function renderRetailerPage(
   }
   const legalMeta = legalParts.join(" · ");
   const total = retailer.electricityTariffs.length + retailer.gasTariffs.length;
+  const contact = resolveRetailerContact(retailer.record);
+  const contactHtml = renderContactLinks(contact, locale);
+  const orgLd: Rec = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: retailer.name,
+    legalName: retailer.legalName,
+    ...(retailer.website ? { url: retailer.website } : {}),
+    ...contactJsonLd(contact),
+  };
   const mainHtml = `      <p class="breadcrumb"><a href="${localePath(locale)}">Modo Valle</a><span>/</span><a href="${hubPath(locale)}">${es ? "Tarifas" : "Tariffs"}</a><span>/</span>${escapeHtml(retailer.name)}</p>
       <div class="tariff-hero">
         <h1 class="tariff-title">${escapeHtml(retailer.name)}</h1>
@@ -1085,6 +1100,7 @@ export function renderRetailerPage(
             ? `${total} ${total === 1 ? "tarifa publicada" : "tarifas publicadas"} (${retailer.electricityTariffs.length} de luz, ${retailer.gasTariffs.length} de gas).`
             : `${total} published ${total === 1 ? "tariff" : "tariffs"} (${retailer.electricityTariffs.length} electricity, ${retailer.gasTariffs.length} gas).`
         }${retailer.website ? ` · <a href="${escapeHtml(retailer.website)}">${es ? "Web oficial" : "Official website"}</a>` : ""}</p>
+        ${contactHtml ? `<p class="tariff-retailer contact-links">${contactHtml}</p>` : ""}
       </div>
       ${renderGroup(es ? "Tarifas de luz" : "Electricity tariffs", retailer.electricityTariffs)}
       ${renderGroup(es ? "Tarifas de gas" : "Gas tariffs", retailer.gasTariffs)}
@@ -1110,6 +1126,7 @@ export function renderRetailerPage(
         { name: es ? "Tarifas" : "Tariffs", path: hubPath(locale) },
         { name: retailer.name, path: es ? esPath : enPath },
       ]),
+      orgLd,
     ],
     mainHtml,
   });
