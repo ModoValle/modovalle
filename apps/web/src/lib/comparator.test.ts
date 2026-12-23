@@ -580,13 +580,18 @@ describe("CNMC bill QR UI visibility and summary", () => {
     const esHtml = renderComparatorApp(DEFAULT_STATE, h, "es", { qrOpen: true, qrResult });
     const enHtml = renderComparatorApp(DEFAULT_STATE, h, "en", { qrOpen: true, qrResult });
     expect(esHtml).toContain("Se procesa solo en tu navegador");
-    expect(esHtml).toContain("estimado a partir de una factura de 30 días");
+    expect(esHtml).toContain(
+      "Consumo anual estimado a partir de 30 días, porque la factura no incluye un año completo de historial. Puedes ajustarlo abajo si lo prefieres.",
+    );
     expect(esHtml).toContain("Canarias (por código postal)");
     expect(esHtml).toContain("12,40");
     expect(esHtml).not.toContain("estimated from");
+    expect(esHtml).not.toContain("full year");
     expect(esHtml).not.toContain("Processed only");
     expect(enHtml).toContain("Processed only in your browser");
-    expect(enHtml).toContain("estimated from a 30-day bill");
+    expect(enHtml).toContain(
+      "Annual usage estimated from 30 days, because the bill does not include a full year of history. You can adjust it below if you prefer.",
+    );
     expect(enHtml).toContain("Canary Islands (from postal code)");
     expect(enHtml).toContain("12.40");
   });

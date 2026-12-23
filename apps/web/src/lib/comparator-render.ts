@@ -659,6 +659,13 @@ export function renderComparatorResults(
   )}`;
 }
 
+/** One-line explanation shown when annual usage was annualized from a short span. */
+export function annualizedNote(days: number, locale: Locale): string {
+  return locale === "es"
+    ? `Consumo anual estimado a partir de ${days} días, porque la factura no incluye un año completo de historial. Puedes ajustarlo abajo si lo prefieres.`
+    : `Annual usage estimated from ${days} days, because the bill does not include a full year of history. You can adjust it below if you prefer.`;
+}
+
 /** Compact localized summary of values extracted from a CNMC electricity bill QR. */
 export function renderQrSummary(data: CnmcQrData, locale: Locale): string {
   const es = locale === "es";
@@ -668,14 +675,11 @@ export function renderQrSummary(data: CnmcQrData, locale: Locale): string {
     data.powerP1 === data.powerP2
       ? `${es ? "Potencia" : "Power"}: ${p1} kW`
       : `${es ? "Potencia" : "Power"}: ${p1} / ${p2} kW`;
-  const kwhLine =
-    `${es ? "Consumo" : "Usage"}: ${formatInt(data.annualElecKwh, locale)} kWh/${es ? "año" : "yr"} (${data.pctP1}/${data.pctP2}/${data.pctP3} %)` +
-    (data.annualized && data.billingDays !== null
-      ? es
-        ? ` — estimado a partir de una factura de ${data.billingDays} días`
-        : ` — estimated from a ${data.billingDays}-day bill`
-      : "");
+  const kwhLine = `${es ? "Consumo" : "Usage"}: ${formatInt(data.annualElecKwh, locale)} kWh/${es ? "año" : "yr"} (${data.pctP1}/${data.pctP2}/${data.pctP3} %)`;
   const lines = [powerLine, kwhLine];
+  if (data.annualized && data.billingDays !== null) {
+    lines.push(annualizedNote(data.billingDays, locale));
+  }
   if (data.territory && data.territorySource === "cp") {
     lines.push(
       es

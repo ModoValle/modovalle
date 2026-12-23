@@ -188,9 +188,23 @@ export function parseCnmcQrUrl(rawInput: string): CnmcQrParseResult {
     const v1 = ca1 ?? 0;
     const v2 = ca2 ?? 0;
     const v3 = ca3 ?? 0;
-    annualElecKwh = Math.min(50000, Math.max(1, Math.round(caSum)));
     [pctP1, pctP2, pctP3] = splitPercentages(v1, v2, v3);
-    consumptionSource = "annual";
+    // BOE-A-2022-16989: for customers with less than a year of history, caPx holds
+    // consumption accumulated since iniA only, so annualize short spans.
+    const iniAMs = parseDateUtcMs(params.get("inia"));
+    const finAMs = parseDateUtcMs(params.get("finf"));
+    const spanDays =
+      iniAMs !== null && finAMs !== null && finAMs >= iniAMs
+        ? Math.round((finAMs - iniAMs) / 86_400_000) + 1
+        : null;
+    if (spanDays !== null && spanDays > 0 && spanDays < 350) {
+      annualElecKwh = Math.min(50000, Math.max(1, Math.round((caSum * 365) / spanDays)));
+      consumptionSource = "annualized";
+      billingDays = spanDays;
+    } else {
+      annualElecKwh = Math.min(50000, Math.max(1, Math.round(caSum)));
+      consumptionSource = "annual";
+    }
   } else {
     const cf1 = parseDecimal(params.get("cfp1"));
     const cf2 = parseDecimal(params.get("cfp2"));

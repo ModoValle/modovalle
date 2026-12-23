@@ -136,4 +136,35 @@ describe("CNMC QRE bill QR parser", () => {
       expect(formatCnmcQrError(code, "en").length).toBeGreaterThan(5);
     }
   });
+
+  it("annualizes caP* when iniA spans fewer than 350 days (short customer history)", () => {
+    const res = parseCnmcQrUrl(
+      "https://comparador.cnmc.gob.es/comparador/QRE?pP1=4.6&pP2=4.6&caP1=40&caP2=60&caP3=100&iniA=2026-03-01&finF=2026-03-20&cfP1=1&cfP2=1&cfP3=1&iniF=2026-02-28&finF=2026-03-20",
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.consumptionSource).toBe("annualized");
+    expect(res.data.annualized).toBe(true);
+    expect(res.data.billingDays).toBe(20);
+    expect(res.data.annualElecKwh).toBe(Math.round((200 * 365) / 20));
+    expect([res.data.pctP1, res.data.pctP2, res.data.pctP3]).toEqual([20, 30, 50]);
+  });
+
+  it("keeps caP* as annual when iniA spans 350 or more days, or iniA is missing/invalid", () => {
+    for (const span of ["iniA=2025-03-21&finF=2026-03-20", "iniA=2025-04-05&finF=2026-03-20"]) {
+      const res = parseCnmcQrUrl(
+        `https://comparador.cnmc.gob.es/comparador/QRE?pP1=4.6&caP1=1000&caP2=1000&caP3=2000&${span}`,
+      );
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+      expect(res.data.consumptionSource).toBe("annual");
+      expect(res.data.annualized).toBe(false);
+      expect(res.data.billingDays).toBeNull();
+      expect(res.data.annualElecKwh).toBe(4000);
+    }
+    const bad = parseCnmcQrUrl(
+      "https://comparador.cnmc.gob.es/comparador/QRE?pP1=4.6&caP1=1000&caP2=1000&caP3=2000&iniA=0000-00-00&finF=2026-03-20",
+    );
+    expect(bad.ok && bad.data.consumptionSource).toBe("annual");
+  });
 });
