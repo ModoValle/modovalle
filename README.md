@@ -1,14 +1,18 @@
 # Modo Valle
 
-Modo Valle is a free, personal project to compare Spanish household electricity tariffs, MCP first.
+Modo Valle is a free, personal project to compare Spanish household electricity (2.0TD) and natural gas (RL.1–RL.3) tariffs, MCP first.
+
+- Website & interactive comparator: [modovalle.app](https://modovalle.app) (ES) · [modovalle.app/en/](https://modovalle.app/en/) (EN)
+- Remote MCP endpoint: `https://mcp.modovalle.app` (read-only, no authentication)
+- Public dataset (CC BY 4.0): [ModoValle/data](https://github.com/ModoValle/data)
 
 ## Layout
 
-- `packages/calculator`: tariff schema and bill calculation (placeholder for now).
-- `apps/mcp`: remote MCP server (Streamable HTTP, served at `https://mcp.modovalle.app`) and the build-time data bundle.
-- `apps/web`: project website (static, built with Vite).
+- `packages/calculator`: Zod and JSON Schemas (draft 2020-12) for retailers, electricity tariffs, and gas tariffs, plus annual bill calculators (electricity, gas, and dual electricity + gas, including taxes by Spanish territory).
+- `apps/mcp`: stateless Streamable HTTP remote MCP server served at `https://mcp.modovalle.app`, and the build-time data bundler.
+- `apps/web`: static bilingual website built with Vite, including retailer and tariff detail pages, the interactive tariff comparator (`/comparador/` and `/en/comparator/`), and `llms.txt`.
 
-The tariff and retailer data live in a separate repository, `ModoValle/data`.
+All retailer and tariff data live in [ModoValle/data](https://github.com/ModoValle/data).
 
 ## Development
 
@@ -21,51 +25,59 @@ pnpm lint          # ESLint
 pnpm format        # format with Prettier
 pnpm format:check  # check formatting
 pnpm test          # run tests with Vitest
+pnpm gen:schemas   # regenerate JSON Schemas from Zod sources
 ```
 
 ## Website
 
 ```sh
 pnpm --filter @modovalle/web dev      # dev server
-pnpm --filter @modovalle/web build    # build to apps/web/dist
+pnpm --filter @modovalle/web build    # bundle data, build site and Vercel output
 pnpm --filter @modovalle/web preview  # serve the build locally
 ```
 
-At build time the website and the MCP server read one data bundle, written by
-`apps/mcp/scripts/bundle-data.ts`. The script resolves the data commit: `MODOVALLE_DATA_REF` when the deploy workflow sets it
-(to the latest commit of ModoValle/data `main`, resolved with `git ls-remote`), otherwise the
-latest commit of `main` in the public [ModoValle/data](https://github.com/ModoValle/data)
-repository, downloads the repository at exactly
-that commit and stores every `retailers/*.json` file together with the commit SHA and its commit
-date. If the data cannot be downloaded, the build fails.
+At build time, both the website and the MCP server read a single data bundle written by `apps/mcp/scripts/bundle-data.ts`. The script resolves the data commit (`MODOVALLE_DATA_REF` when set by the deploy workflow, otherwise the latest commit on `main` in [ModoValle/data](https://github.com/ModoValle/data)), downloads the repository at that exact commit, and bundles all `retailers/*.json`, `tariffs/electricity/**/*.json`, and `tariffs/gas/**/*.json` files along with the commit SHA and date. If the dataset cannot be downloaded, the build fails.
+
+The site is static and bilingual: Spanish at `/` and English at `/en/`, with an ES/EN switcher in the header.
 
 ## MCP server
 
-The remote MCP server is a stateless Streamable HTTP endpoint at `https://mcp.modovalle.app`,
-deployed in the same Vercel project as the website. On the host `mcp.modovalle.app`, the root
-path `/` is routed to the MCP function; on the other hosts `/` serves the website. `/mcp` also
-reaches the function on every host as an internal fallback. A browser GET returns a short JSON
-description of the endpoint. It is read-only and needs no authentication.
+The remote MCP server is a stateless Streamable HTTP endpoint at `https://mcp.modovalle.app`, deployed in the same Vercel project as the website. On `mcp.modovalle.app`, `/` routes directly to the MCP function; `/mcp` also reaches the function on every host as a fallback. A browser `GET` returns a short JSON description of the endpoint. It is read-only and requires no authentication.
 
-- `search_retailers`: search by name or tax id (case- and accent-insensitive), with filters for
-  `sells_to_households` (`yes`, `no_public_prices`, `no`, `unclear`) and `status` (`active`,
-  `deregistered`), plus `limit` (default 20, max 100) and `offset`.
-- `get_retailer`: the full published record of one retailer, by `id` or tax id.
-- `dataset_info`: counts by status, `data_commit`, `data_date`, the commit URL, the CC BY 4.0
-  licence and the disclaimer.
+### Tools (10)
 
-The data bundle is compiled into the function and loaded into memory once per instance, with a
-precomputed search index. No request ever contacts GitHub, a retailer website or any other
-external source; the data only changes with a new deploy.
+Common:
 
-The build writes a Vercel Build Output to `apps/web/.vercel/output` with the static site and the
-MCP function, which the deploy workflow uploads with `vercel deploy --prebuilt`.
+- `search_retailers`: search CNMC-registered retailers by name, commercial brand, or tax ID (case- and accent-insensitive), with filters for supply (`electricity`, `gas`, `both`), `sells_to_households`, and `status`, plus pagination.
+- `get_retailer`: return the full published record of one retailer (by `id` or tax ID), including brand contacts and a summary of its electricity and gas tariffs.
+- `dataset_info`: return retailer and tariff counts, `data_commit`, `data_date`, commit URL, CC BY 4.0 licence, and disclaimer.
+
+Electricity (2.0TD):
+
+- `search_electricity_tariffs`: filter household electricity tariffs by retailer, brand, pricing type, status, lock-in, and solar surplus compensation.
+- `get_electricity_tariff`: return full prices, tax details, conditions, and published sources for one electricity tariff.
+- `estimate_annual_electricity_cost`: estimate and rank annual electricity cost (with or without taxes, by Spanish tax territory) from contracted power, total or per-period consumption, and optional solar surplus.
+
+Natural gas (RL.1, RL.2, RL.3):
+
+- `search_gas_tariffs`: filter household gas tariffs by retailer, brand, toll band, pricing type (including TUR), status, and lock-in.
+- `get_gas_tariff`: return full prices per toll band, conditions, and published sources for one gas tariff.
+- `estimate_annual_gas_cost`: estimate and rank annual gas cost from annual consumption (auto-selecting or forcing the toll band), with or without hydrocarbons tax and VAT/IGIC/IPSI.
+
+Dual (electricity + gas):
+
+- `estimate_annual_dual_cost`: compare the best split electricity + gas combination against the best same-retailer pair (including bundled dual offers).
+
+The data bundle is compiled into the function and loaded into memory once per instance with a precomputed search index. Requests never call GitHub, retailer websites, or any other external service; data updates only on deploy.
+
+The build writes a Vercel Build Output to `apps/web/.vercel/output` containing the static site and the MCP function, uploaded by the deploy workflow with `vercel deploy --prebuilt`.
 
 ```sh
-pnpm --filter @modovalle/web build                          # bundle data, build the site and the Vercel output
+pnpm --filter @modovalle/web build
 pnpm --filter @modovalle/mcp serve --static ../web/.vercel/output/static   # local server, MCP at /mcp
 ```
 
-The site is static and bilingual: Spanish at `/` (`dist/index.html`) and English at `/en/`
-(`dist/en/index.html`), with an ES/EN switcher in the header. Vercel Web Analytics is loaded
-through `@vercel/analytics`.
+## Licence
+
+- Source code in this repository: [Apache License 2.0](./LICENSE).
+- Retailer and tariff dataset in [ModoValle/data](https://github.com/ModoValle/data): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
