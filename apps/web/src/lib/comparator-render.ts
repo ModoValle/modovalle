@@ -16,6 +16,7 @@ import type { Locale } from "./i18n.js";
 import type { HydratedComparatorData } from "./comparator-catalog.js";
 import { retailerBadges } from "./retailer-scope.js";
 import { localizeSurplusNote } from "./surplus-notes.js";
+import type { CnmcQrData } from "./cnmc-qr.js";
 import {
   HOUSEHOLD_PRESETS,
   computeComparatorResults,
@@ -658,11 +659,61 @@ export function renderComparatorResults(
   )}`;
 }
 
+/** One-line explanation shown when annual usage was annualized from a short span. */
+export function annualizedNote(days: number, locale: Locale): string {
+  return locale === "es"
+    ? `Consumo anual estimado a partir de ${days} días, porque la factura no incluye un año completo de historial. Puedes ajustarlo abajo si lo prefieres.`
+    : `Annual usage estimated from ${days} days, because the bill does not include a full year of history. You can adjust it below if you prefer.`;
+}
+
+/** Compact localized summary of values extracted from a CNMC electricity bill QR. */
+export function renderQrSummary(data: CnmcQrData, locale: Locale): string {
+  const es = locale === "es";
+  const p1 = formatNum(data.powerP1, locale);
+  const p2 = formatNum(data.powerP2, locale);
+  const powerLine =
+    data.powerP1 === data.powerP2
+      ? `${es ? "Potencia" : "Power"}: ${p1} kW`
+      : `${es ? "Potencia" : "Power"}: ${p1} / ${p2} kW`;
+  const kwhLine = `${es ? "Consumo" : "Usage"}: ${formatInt(data.annualElecKwh, locale)} kWh/${es ? "año" : "yr"} (${data.pctP1}/${data.pctP2}/${data.pctP3} %)`;
+  const lines = [powerLine, kwhLine];
+  if (data.annualized && data.billingDays !== null) {
+    lines.push(annualizedNote(data.billingDays, locale));
+  }
+  if (data.territory && data.territorySource === "cp") {
+    lines.push(
+      es
+        ? `Territorio: ${TERRITORY_LABELS.es[data.territory]} (por código postal)`
+        : `Territory: ${TERRITORY_LABELS.en[data.territory]} (from postal code)`,
+    );
+  }
+  const surplusHtml =
+    data.hasSurplusEur && data.surplusEur !== null
+      ? `<p class="cmp-qr-surplus">${
+          es
+            ? `Tu factura incluye compensación de excedentes (${formatEur(data.surplusEur, "es")}); introduce tus kWh anuales en Avanzado si quieres estimarla.`
+            : `Your bill includes surplus compensation (${formatEur(data.surplusEur, "en")}); enter your annual kWh under Advanced to estimate it.`
+        }</p>`
+      : "";
+  return (
+    `<div class="cmp-qr-summary"><p class="cmp-qr-summary-title">${es ? "Datos leídos del QR" : "Read from bill QR"}</p><ul>` +
+    lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("") +
+    `</ul>${surplusHtml}</div>`
+  );
+}
+
 export function renderComparatorApp(
   state: ComparatorState,
   hydrated: HydratedComparatorData,
   locale: Locale,
-  opts: { drawerOpen?: boolean; advOpen?: boolean; showAll?: boolean } = {},
+  opts: {
+    drawerOpen?: boolean;
+    advOpen?: boolean;
+    showAll?: boolean;
+    qrOpen?: boolean;
+    qrResult?: CnmcQrData | null;
+    qrError?: string | null;
+  } = {},
 ): string {
   const es = locale === "es";
   const activePreset = detectActivePreset(state);
@@ -687,6 +738,28 @@ export function renderComparatorApp(
       )
       .join("") +
     "</div>";
+
+  const qrOpen = isLuz && (opts.qrOpen ?? false);
+  const qrHtml = isLuz
+    ? `<div class="cmp-qr-wrap">
+        <button type="button" class="cmp-btn cmp-qr-toggle" data-action="toggle-qr" aria-expanded="${qrOpen ? "true" : "false"}">${es ? "Leer QR de tu factura" : "Read bill QR"}</button>
+        ${
+          qrOpen
+            ? `<div class="cmp-qr-panel" id="cmp-qr-panel">
+                <p class="cmp-qr-privacy">${es ? "Se procesa solo en tu navegador. No subimos nada ni guardamos tu CUPS." : "Processed only in your browser. Nothing is uploaded and your CUPS is discarded."}</p>
+                <div class="cmp-qr-actions">
+                  <button type="button" class="cmp-btn" data-action="qr-camera" id="cmp-qr-cam-btn">${es ? "Usar cámara" : "Use camera"}</button>
+                  <label class="cmp-btn cmp-qr-file-btn"><input type="file" accept="image/*" name="qrFile" class="visually-hidden" />${es ? "Subir imagen" : "Upload image"}</label>
+                </div>
+                <div class="cmp-qr-cam" id="cmp-qr-cam" hidden><video playsinline muted></video></div>
+                <label class="cmp-field">${es ? "O pega el enlace del QR de la CNMC" : "Or paste the CNMC QR link"}<div class="cmp-qr-url-row"><input type="text" name="qrUrl" placeholder="https://comparador.cnmc.gob.es/comparador/QRE?..." autocomplete="off" spellcheck="false" /><button type="button" class="cmp-btn" data-action="qr-apply">${es ? "Aplicar" : "Apply"}</button></div></label>
+                <p class="cmp-qr-status" id="cmp-qr-status" role="status" aria-live="polite">${opts.qrError ? escapeHtml(opts.qrError) : ""}</p>
+                ${opts.qrResult ? renderQrSummary(opts.qrResult, locale) : ""}
+              </div>`
+            : ""
+        }
+      </div>`
+    : "";
 
   const presetsHtml =
     `<p class="cmp-k">${es ? "Hogares tipo" : "Household presets"}</p><div class="cmp-presets">` +
@@ -788,6 +861,7 @@ export function renderComparatorApp(
         <p class="cmp-drawer-sum muted mono" id="cmp-drawer-sum">${escapeHtml(profileSummaryLine(state, locale))}</p>
         <div class="cmp-drawer-body">
           ${modeSeg}
+          ${qrHtml}
           ${presetsHtml}
           ${coreFields}
           ${territorySelect}

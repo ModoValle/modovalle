@@ -546,3 +546,53 @@ describe("comparator commercial_name precedence and catalog parity", () => {
     expect(es).toMatch(/<\/span> Lucera<\/h3>/);
   });
 });
+
+describe("CNMC bill QR UI visibility and summary", () => {
+  it("shows the QR reader only in electricity mode and hides it in gas and dual modes", async () => {
+    const h = hydrateComparatorDataset(buildComparatorPayload(await loadRawBundle()));
+    const luzEs = renderComparatorApp(DEFAULT_STATE, h, "es");
+    const luzEn = renderComparatorApp(DEFAULT_STATE, h, "en");
+    const gasEs = renderComparatorApp({ ...DEFAULT_STATE, mode: "gas" }, h, "es");
+    const dualEs = renderComparatorApp({ ...DEFAULT_STATE, mode: "dual" }, h, "es");
+    expect(luzEs).toContain("Leer QR de tu factura");
+    expect(luzEn).toContain("Read bill QR");
+    expect(gasEs).not.toContain('data-action="toggle-qr"');
+    expect(dualEs).not.toContain('data-action="toggle-qr"');
+  });
+
+  it("renders localized privacy notice and parsed QR summary (annualized + surplus EUR) with zero English on ES", async () => {
+    const h = hydrateComparatorDataset(buildComparatorPayload(await loadRawBundle()));
+    const qrResult = {
+      powerP1: 4.6,
+      powerP2: 3.45,
+      annualElecKwh: 3650,
+      pctP1: 20,
+      pctP2: 30,
+      pctP3: 50,
+      consumptionSource: "annualized" as const,
+      annualized: true,
+      billingDays: 30,
+      territory: "canarias" as const,
+      territorySource: "cp" as const,
+      hasSurplusEur: true,
+      surplusEur: 12.4,
+    };
+    const esHtml = renderComparatorApp(DEFAULT_STATE, h, "es", { qrOpen: true, qrResult });
+    const enHtml = renderComparatorApp(DEFAULT_STATE, h, "en", { qrOpen: true, qrResult });
+    expect(esHtml).toContain("Se procesa solo en tu navegador");
+    expect(esHtml).toContain(
+      "Consumo anual estimado a partir de 30 días, porque la factura no incluye un año completo de historial. Puedes ajustarlo abajo si lo prefieres.",
+    );
+    expect(esHtml).toContain("Canarias (por código postal)");
+    expect(esHtml).toContain("12,40");
+    expect(esHtml).not.toContain("estimated from");
+    expect(esHtml).not.toContain("full year");
+    expect(esHtml).not.toContain("Processed only");
+    expect(enHtml).toContain("Processed only in your browser");
+    expect(enHtml).toContain(
+      "Annual usage estimated from 30 days, because the bill does not include a full year of history. You can adjust it below if you prefer.",
+    );
+    expect(enHtml).toContain("Canary Islands (from postal code)");
+    expect(enHtml).toContain("12.40");
+  });
+});

@@ -1299,3 +1299,96 @@ main {
   font-size: 0.78rem;
   color: var(--muted);
 }
+
+/* CNMC bill QR reader panel (electricity mode only) */
+.cmp-qr-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.cmp-qr-toggle {
+  width: 100%;
+  text-align: center;
+}
+.cmp-qr-panel {
+  border: 1px solid #e5e5e5;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  background: var(--bg);
+}
+.cmp-qr-privacy {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.cmp-qr-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+}
+.cmp-qr-actions .cmp-btn {
+  padding-inline: 0.45rem;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+.cmp-qr-file-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  cursor: pointer;
+}
+.cmp-qr-cam {
+  border: 1px solid var(--fg);
+  background: #000;
+  overflow: hidden;
+}
+.cmp-qr-cam video {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+}
+.cmp-qr-url-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem;
+}
+.cmp-qr-url-row .cmp-btn {
+  padding-inline: 0.7rem;
+  white-space: nowrap;
+}
+.cmp-qr-status {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--fg);
+}
+.cmp-qr-status:empty {
+  display: none;
+}
+.cmp-qr-summary {
+  border-top: 1px solid #e5e5e5;
+  padding-top: 0.6rem;
+  font-size: 0.8rem;
+}
+.cmp-qr-summary-title {
+  margin: 0 0 0.35rem;
+  font-weight: 600;
+  color: var(--fg);
+}
+.cmp-qr-summary ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--fg);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.cmp-qr-surplus {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+  line-height: 1.4;
+}
