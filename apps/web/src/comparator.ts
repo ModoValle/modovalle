@@ -22,6 +22,7 @@ import {
   renderComparatorApp,
   renderComparatorResults,
 } from "./lib/comparator-render.js";
+import { formatCnmcQrError, parseCnmcQrUrl, type CnmcQrData } from "./lib/cnmc-qr.js";
 
 inject();
 
@@ -33,6 +34,144 @@ if (root) {
   let hydrated: HydratedComparatorData | null = null;
   let showAll = false;
   let copyTimer: number | undefined;
+  let qrOpen = false;
+  let qrResult: CnmcQrData | null = null;
+  let qrError: string | null = null;
+  let camStream: MediaStream | null = null;
+  let camRaf = 0;
+
+  function setQrStatus(msg: string) {
+    qrError = msg || null;
+    const el = root?.querySelector<HTMLElement>("#cmp-qr-status");
+    if (el) el.textContent = msg;
+  }
+
+  function stopCamera() {
+    if (camRaf) {
+      window.cancelAnimationFrame(camRaf);
+      camRaf = 0;
+    }
+    if (camStream) {
+      for (const track of camStream.getTracks()) track.stop();
+      camStream = null;
+    }
+    const wrap = root?.querySelector<HTMLElement>("#cmp-qr-cam");
+    const video = wrap?.querySelector<HTMLVideoElement>("video");
+    if (video) video.srcObject = null;
+    if (wrap) wrap.hidden = true;
+    const btn = root?.querySelector<HTMLButtonElement>("#cmp-qr-cam-btn");
+    if (btn) btn.textContent = locale === "es" ? "Usar cámara" : "Use camera";
+  }
+
+  window.addEventListener("pagehide", stopCamera);
+
+  function applyQrText(raw: string) {
+    const res = parseCnmcQrUrl(raw);
+    if (!res.ok) {
+      setQrStatus(formatCnmcQrError(res.error, locale));
+      return;
+    }
+    const d = res.data;
+    state = {
+      ...state,
+      mode: "luz",
+      powerP1: d.powerP1,
+      powerP2: d.powerP2,
+      annualElecKwh: d.annualElecKwh,
+      useSplit: true,
+      pctP1: d.pctP1,
+      pctP2: d.pctP2,
+      pctP3: d.pctP3,
+      ...(d.territory ? { territory: d.territory } : {}),
+    };
+    qrResult = d;
+    qrError = null;
+    qrOpen = true;
+    showAll = false;
+    fullRender();
+  }
+
+  async function startCamera() {
+    if (camStream) {
+      stopCamera();
+      return;
+    }
+    const es = locale === "es";
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setQrStatus(
+        es
+          ? "Tu navegador no permite usar la cámara aquí. Sube una imagen o pega el enlace del QR."
+          : "Camera access is not available in this browser. Upload an image or paste the QR link.",
+      );
+      return;
+    }
+    setQrStatus(es ? "Abriendo cámara..." : "Opening camera...");
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      });
+    } catch (err: unknown) {
+      const name = err instanceof DOMException ? err.name : "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        setQrStatus(
+          es
+            ? "Permiso de cámara denegado. Puedes subir una imagen o pegar el enlace del QR."
+            : "Camera permission denied. You can upload an image or paste the QR link.",
+        );
+      } else {
+        setQrStatus(
+          es
+            ? "No se pudo acceder a la cámara. Sube una imagen o pega el enlace del QR."
+            : "Could not access the camera. Upload an image or paste the QR link.",
+        );
+      }
+      return;
+    }
+
+    camStream = stream;
+    const wrap = root?.querySelector<HTMLElement>("#cmp-qr-cam");
+    const video = wrap?.querySelector<HTMLVideoElement>("video");
+    const btn = root?.querySelector<HTMLButtonElement>("#cmp-qr-cam-btn");
+    if (!wrap || !video) {
+      stopCamera();
+      return;
+    }
+    video.srcObject = stream;
+    wrap.hidden = false;
+    if (btn) btn.textContent = es ? "Detener cámara" : "Stop camera";
+    setQrStatus(es ? "Apunta al código QR de tu factura..." : "Point at your bill's QR code...");
+
+    try {
+      await video.play();
+      const { decodeQrFromVideo } = await import("./lib/qr-decode.js");
+      const canvas = document.createElement("canvas");
+      let lastScan = 0;
+      const tick = (now: number) => {
+        if (!camStream) return;
+        if (now - lastScan >= 200 && video.readyState >= 2) {
+          lastScan = now;
+          void decodeQrFromVideo(video, canvas).then((raw) => {
+            if (!camStream) return;
+            if (raw) {
+              stopCamera();
+              applyQrText(raw);
+            }
+          });
+        }
+        camRaf = window.requestAnimationFrame(tick);
+      };
+      camRaf = window.requestAnimationFrame(tick);
+    } catch {
+      stopCamera();
+      setQrStatus(
+        es
+          ? "Error al iniciar el lector de cámara. Sube una imagen o pega el enlace del QR."
+          : "Could not start the camera scanner. Upload an image or paste the QR link.",
+      );
+    }
+  }
 
   const isMobile = () => window.matchMedia("(max-width: 820px)").matches;
 
@@ -91,10 +230,14 @@ if (root) {
       keepDrawerOpen ?? root.querySelector<HTMLDetailsElement>(".cmp-drawer")?.open ?? !isMobile();
     const advOpen =
       keepAdvOpen ?? root.querySelector<HTMLDetailsElement>(".cmp-adv")?.open ?? false;
+    stopCamera();
     root.innerHTML = renderComparatorApp(state, hydrated, locale, {
       drawerOpen,
       advOpen,
       showAll,
+      qrOpen,
+      qrResult,
+      qrError,
     });
     syncUrl();
   }
@@ -112,6 +255,11 @@ if (root) {
     if (target.dataset.mode) {
       const nextMode = target.dataset.mode as ComparatorMode;
       if (nextMode !== state.mode) {
+        stopCamera();
+        if (nextMode !== "luz") {
+          qrOpen = false;
+          qrError = null;
+        }
         state = { ...state, mode: nextMode };
         showAll = false;
         fullRender();
@@ -122,10 +270,30 @@ if (root) {
     if (target.dataset.preset) {
       const preset = HOUSEHOLD_PRESETS.find((p) => p.id === target.dataset.preset);
       if (preset) {
+        qrResult = null;
         state = { ...state, ...preset.patch };
         showAll = false;
         fullRender();
       }
+      return;
+    }
+
+    if (target.dataset.action === "toggle-qr") {
+      if (qrOpen) stopCamera();
+      qrOpen = !qrOpen;
+      qrError = null;
+      fullRender();
+      return;
+    }
+
+    if (target.dataset.action === "qr-camera") {
+      void startCamera();
+      return;
+    }
+
+    if (target.dataset.action === "qr-apply") {
+      const input = root.querySelector<HTMLInputElement>('input[name="qrUrl"]');
+      applyQrText(input?.value ?? "");
       return;
     }
 
@@ -250,6 +418,30 @@ if (root) {
         state = { ...state, nationalOnly: (el as HTMLInputElement).checked };
         break;
       }
+      case "qrFile": {
+        if (ev.type !== "change") return;
+        const file = (el as HTMLInputElement).files?.[0];
+        if (!file) return;
+        const es = locale === "es";
+        setQrStatus(es ? "Leyendo imagen..." : "Reading image...");
+        void import("./lib/qr-decode.js")
+          .then(({ decodeQrFromFile }) => decodeQrFromFile(file))
+          .then((raw) => {
+            if (!raw) {
+              setQrStatus(
+                es
+                  ? "No se encontró ningún código QR en la imagen."
+                  : "No QR code found in that image.",
+              );
+              return;
+            }
+            applyQrText(raw);
+          })
+          .catch(() => {
+            setQrStatus(es ? "No se pudo leer esa imagen." : "Could not read that image.");
+          });
+        return;
+      }
       default:
         return;
     }
@@ -258,6 +450,13 @@ if (root) {
     updateResultsOnly();
   };
 
+  root.addEventListener("keydown", (ev) => {
+    const el = ev.target as HTMLInputElement | null;
+    if (ev.key === "Enter" && el?.name === "qrUrl") {
+      ev.preventDefault();
+      applyQrText(el.value);
+    }
+  });
   root.addEventListener("input", handleFieldChange);
   root.addEventListener("change", handleFieldChange);
 

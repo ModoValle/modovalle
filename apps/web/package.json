@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@modovalle/calculator": "workspace:*",
-    "@vercel/analytics": "2.0.1"
+    "@vercel/analytics": "2.0.1",
+    "jsqr": "^1.4.0"
   }
 }
