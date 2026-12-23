@@ -47,21 +47,25 @@ The remote MCP server is a stateless Streamable HTTP endpoint at `https://mcp.mo
 ### Tools (10)
 
 Common:
+
 - `search_retailers`: search CNMC-registered retailers by name, commercial brand, or tax ID (case- and accent-insensitive), with filters for supply (`electricity`, `gas`, `both`), `sells_to_households`, and `status`, plus pagination.
 - `get_retailer`: return the full published record of one retailer (by `id` or tax ID), including brand contacts and a summary of its electricity and gas tariffs.
 - `dataset_info`: return retailer and tariff counts, `data_commit`, `data_date`, commit URL, CC BY 4.0 licence, and disclaimer.
 
 Electricity (2.0TD):
+
 - `search_electricity_tariffs`: filter household electricity tariffs by retailer, brand, pricing type, status, lock-in, and solar surplus compensation.
 - `get_electricity_tariff`: return full prices, tax details, conditions, and published sources for one electricity tariff.
 - `estimate_annual_electricity_cost`: estimate and rank annual electricity cost (with or without taxes, by Spanish tax territory) from contracted power, total or per-period consumption, and optional solar surplus.
 
 Natural gas (RL.1, RL.2, RL.3):
+
 - `search_gas_tariffs`: filter household gas tariffs by retailer, brand, toll band, pricing type (including TUR), status, and lock-in.
 - `get_gas_tariff`: return full prices per toll band, conditions, and published sources for one gas tariff.
 - `estimate_annual_gas_cost`: estimate and rank annual gas cost from annual consumption (auto-selecting or forcing the toll band), with or without hydrocarbons tax and VAT/IGIC/IPSI.
 
 Dual (electricity + gas):
+
 - `estimate_annual_dual_cost`: compare the best split electricity + gas combination against the best same-retailer pair (including bundled dual offers).
 
 The data bundle is compiled into the function and loaded into memory once per instance with a precomputed search index. Requests never call GitHub, retailer websites, or any other external service; data updates only on deploy.
