@@ -32,9 +32,9 @@ describe("PDF bill QR scanner", () => {
     const progress: [number, number][] = [];
     const res = await scanPdfPagesForCnmcQr(
       5,
-      async (p) => {
+      (p) => {
         visited.push(p);
-        return p === 5 ? [VALID_QRE] : [];
+        return Promise.resolve(p === 5 ? [VALID_QRE] : []);
       },
       { onProgress: (p, t) => progress.push([p, t]) },
     );
@@ -45,19 +45,19 @@ describe("PDF bill QR scanner", () => {
 
   it("skips a non-CNMC QR on one page and finds the valid CNMC QRE QR on another page", async () => {
     const visited: number[] = [];
-    const res = await scanPdfPagesForCnmcQr(4, async (p) => {
+    const res = await scanPdfPagesForCnmcQr(4, (p) => {
       visited.push(p);
-      if (p === 4) return ["https://example.com/download-app"];
-      if (p === 3) return ["https://example.com/promo", VALID_QRE];
-      return [];
+      if (p === 4) return Promise.resolve(["https://example.com/download-app"]);
+      if (p === 3) return Promise.resolve(["https://example.com/promo", VALID_QRE]);
+      return Promise.resolve([]);
     });
     expect(res).toEqual({ ok: true, raw: VALID_QRE, page: 3 });
     expect(visited).toEqual([4, 3]);
   });
 
   it("returns no_qr_found with nonCnmcRaw when only non-CNMC QRs exist, or without when none exist", async () => {
-    const onlyOther = await scanPdfPagesForCnmcQr(2, async (p) =>
-      p === 2 ? ["https://example.com/app"] : [],
+    const onlyOther = await scanPdfPagesForCnmcQr(2, (p) =>
+      Promise.resolve(p === 2 ? ["https://example.com/app"] : []),
     );
     expect(onlyOther).toEqual({
       ok: false,
@@ -65,7 +65,7 @@ describe("PDF bill QR scanner", () => {
       nonCnmcRaw: "https://example.com/app",
     });
 
-    const empty = await scanPdfPagesForCnmcQr(3, async () => []);
+    const empty = await scanPdfPagesForCnmcQr(3, () => Promise.resolve([]));
     expect(empty).toEqual({ ok: false, error: "no_qr_found" });
   });
 
