@@ -1362,5 +1362,7 @@
   "ff91a0a2dd2a07fe": "'Te permite desviar el dinero generado por tus placas a tus otras residencias.'",
   "ffab6026d110bed6": "Consumo de electricidad gratis cada Navidad (22/12 a 06/01)",
   "ffcf55bd2aa4c0f8": "Precio excedentes publicado como 'OMIE': 'Los excedentes se remuneran al precio que marque OMIE en las horas solares.' compensa el 100% de los excedentes generados ('Compensar el 100% de los excedentes generados').",
-  "ffe9d093bcb64c74": "potencia en €/kW sin período publicado"
+  "ffe9d093bcb64c74": "potencia en €/kW sin período publicado",
+  "e11fa3f66819f43a": "Solo válida para viviendas («*Tarifa sujeta a condición: solo válida para viviendas») con consumo anual de hasta 5.000 kWh/año («Precio energía hasta 5.000 kWh/año»). Las tarifas EASY son tarifas mixtas: un precio fijo de energía más un cargo variable por los servicios de ajuste regulados (REE). Los servicios de ajuste se actualizan si, en el ciclo de facturación, su coste publicado por REE sube o baja más de un 20 % respecto al valor de referencia, actualmente 12 EUR/MWh. Los precios no incluyen el coste regulado de financiación del bono social («Financiación del Bono Social»), que se añade a la factura. Los precios pueden variar con los cargos regulados, peajes e impuestos. Duración del contrato de un año, renovable tácitamente cada año. Potencia para potencias contratadas de hasta 15 kW («Precio potencia hasta 15 kW»).",
+  "30bfcaed1270bab4": "«Precio energía hasta 5.000 kWh/año P1, P2 y P3: 0,153817 €/kWh» (0,195629 €/kWh con IEE e IVA). El tramo anterior de >5.000 kWh/año ya no aparece publicado en la web."
 }

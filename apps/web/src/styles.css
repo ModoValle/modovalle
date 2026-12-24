@@ -1330,9 +1330,14 @@ main {
   gap: 0.45rem;
 }
 .cmp-qr-actions .cmp-btn {
-  padding-inline: 0.45rem;
-  font-size: 0.82rem;
+  padding-inline: 0.35rem;
+  font-size: 0.8rem;
+  line-height: 1.25;
   white-space: nowrap;
+}
+.cmp-qr-file-btn.is-busy {
+  opacity: 0.5;
+  pointer-events: none;
 }
 .cmp-qr-file-btn {
   display: inline-flex;

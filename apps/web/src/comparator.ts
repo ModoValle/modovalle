@@ -23,6 +23,7 @@ import {
   renderComparatorResults,
 } from "./lib/comparator-render.js";
 import { formatCnmcQrError, parseCnmcQrUrl, type CnmcQrData } from "./lib/cnmc-qr.js";
+import { formatPdfQrError, formatPdfScanProgress, isPdfFile } from "./lib/qr-pdf-scan.js";
 
 inject();
 
@@ -39,6 +40,15 @@ if (root) {
   let qrError: string | null = null;
   let camStream: MediaStream | null = null;
   let camRaf = 0;
+  let qrBusy = false;
+
+  function setQrBusy(busy: boolean) {
+    qrBusy = busy;
+    const input = root?.querySelector<HTMLInputElement>('input[name="qrFile"]');
+    if (input) input.disabled = busy;
+    const label = root?.querySelector<HTMLElement>("#cmp-qr-file-label");
+    if (label) label.classList.toggle("is-busy", busy);
+  }
 
   function setQrStatus(msg: string) {
     qrError = msg || null;
@@ -420,13 +430,43 @@ if (root) {
       }
       case "qrFile": {
         if (ev.type !== "change") return;
-        const file = (el as HTMLInputElement).files?.[0];
-        if (!file) return;
+        const input = el as HTMLInputElement;
+        const file = input.files?.[0];
+        if (!file || qrBusy) return;
         const es = locale === "es";
+        setQrBusy(true);
+        if (isPdfFile(file)) {
+          setQrStatus(formatPdfScanProgress(locale));
+          void import("./lib/qr-pdf.js")
+            .then(({ decodeCnmcQrFromPdfFile }) =>
+              decodeCnmcQrFromPdfFile(file, (page, total) => {
+                setQrStatus(formatPdfScanProgress(locale, page, total));
+              }),
+            )
+            .then((res) => {
+              setQrBusy(false);
+              input.value = "";
+              if (res.ok) {
+                applyQrText(res.raw);
+              } else if (res.nonCnmcRaw) {
+                applyQrText(res.nonCnmcRaw);
+              } else {
+                setQrStatus(formatPdfQrError(res.error, locale));
+              }
+            })
+            .catch(() => {
+              setQrBusy(false);
+              input.value = "";
+              setQrStatus(formatPdfQrError("invalid_pdf", locale));
+            });
+          return;
+        }
         setQrStatus(es ? "Leyendo imagen..." : "Reading image...");
         void import("./lib/qr-decode.js")
           .then(({ decodeQrFromFile }) => decodeQrFromFile(file))
           .then((raw) => {
+            setQrBusy(false);
+            input.value = "";
             if (!raw) {
               setQrStatus(
                 es
@@ -438,6 +478,8 @@ if (root) {
             applyQrText(raw);
           })
           .catch(() => {
+            setQrBusy(false);
+            input.value = "";
             setQrStatus(es ? "No se pudo leer esa imagen." : "Could not read that image.");
           });
         return;

@@ -746,10 +746,10 @@ export function renderComparatorApp(
         ${
           qrOpen
             ? `<div class="cmp-qr-panel" id="cmp-qr-panel">
-                <p class="cmp-qr-privacy">${es ? "Se procesa solo en tu navegador. No subimos nada ni guardamos tu CUPS." : "Processed only in your browser. Nothing is uploaded and your CUPS is discarded."}</p>
+                <p class="cmp-qr-privacy">${es ? "Imágenes y PDF se procesan solo en tu navegador. No subimos nada ni guardamos tu CUPS." : "Images and PDFs are processed only in your browser. Nothing is uploaded and your CUPS is discarded."}</p>
                 <div class="cmp-qr-actions">
                   <button type="button" class="cmp-btn" data-action="qr-camera" id="cmp-qr-cam-btn">${es ? "Usar cámara" : "Use camera"}</button>
-                  <label class="cmp-btn cmp-qr-file-btn"><input type="file" accept="image/*" name="qrFile" class="visually-hidden" />${es ? "Subir imagen" : "Upload image"}</label>
+                  <label class="cmp-btn cmp-qr-file-btn" id="cmp-qr-file-label"><input type="file" accept="image/*,application/pdf,.pdf" name="qrFile" class="visually-hidden" />${es ? "Subir imagen o PDF" : "Upload image or PDF"}</label>
                 </div>
                 <div class="cmp-qr-cam" id="cmp-qr-cam" hidden><video playsinline muted></video></div>
                 <label class="cmp-field">${es ? "O pega el enlace del QR de la CNMC" : "Or paste the CNMC QR link"}<div class="cmp-qr-url-row"><input type="text" name="qrUrl" placeholder="https://comparador.cnmc.gob.es/comparador/QRE?..." autocomplete="off" spellcheck="false" /><button type="button" class="cmp-btn" data-action="qr-apply">${es ? "Aplicar" : "Apply"}</button></div></label>
