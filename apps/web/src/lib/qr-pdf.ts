@@ -59,7 +59,7 @@ export async function decodeCnmcQrFromPdfFile(
           page.cleanup();
         }
       },
-      { maxPages: MAX_PDF_PAGES, onProgress },
+      { maxPages: MAX_PDF_PAGES, ...(onProgress ? { onProgress } : {}) },
     );
   } catch (err: unknown) {
     return { ok: false, error: classifyPdfError(err) };
