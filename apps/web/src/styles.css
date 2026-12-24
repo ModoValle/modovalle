@@ -1392,3 +1392,12 @@ main {
   color: var(--muted);
   line-height: 1.4;
 }
+
+/* Retailer contact links (email, X) on retailer and tariff pages */
+.contact-links {
+  color: #555;
+}
+.contact-links a {
+  color: #000;
+  overflow-wrap: anywhere;
+}
