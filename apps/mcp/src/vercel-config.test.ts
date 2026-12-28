@@ -125,3 +125,31 @@ describe("MCP endpoint and instructions pages", () => {
     }
   });
 });
+
+describe("MCP Registry domain verification routing", () => {
+  const path = "/.well-known/mcp-registry-auth";
+  it.each([
+    "modovalle.app",
+    "www.modovalle.app",
+    "modovalle.vercel.app",
+    "modovalle-abc123-xavi-jam.vercel.app",
+    "mcp.modovalle.app",
+  ])("serves the static verification file directly on %s", (host) => {
+    expect(serve(host, path)).toBe("static " + path);
+    expect(routeBeforeFilesystem(host, path)).toBeNull();
+
+    const matching: Route[] = [];
+    for (const route of vercelOutputConfig.routes as Route[]) {
+      if (route.handle === "filesystem") break;
+      if (route.src === undefined || !new RegExp(route.src).test(path)) continue;
+      if (route.has?.some((h) => h.type === "host" && h.value !== host)) continue;
+      matching.push(route);
+    }
+    expect(matching).toHaveLength(1);
+    expect(matching[0]?.headers?.["Content-Type"]).toBe("text/plain; charset=utf-8");
+    expect(matching[0]?.continue).toBe(true);
+    expect(matching[0]?.dest).toBeUndefined();
+    expect(matching[0]?.status).toBeUndefined();
+    expect(new RegExp(matching[0]?.src ?? "").test("/xwell-known/mcp-registry-auth")).toBe(false);
+  });
+});
