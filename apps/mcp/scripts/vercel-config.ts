@@ -1,14 +1,17 @@
 /**
  * Routing of the Vercel Build Output.
  *
- * - On host mcp.modovalle.app, the root path `/` is rewritten to the MCP function.
- * - On every other host (modovalle.app, www, modovalle.vercel.app, previews), `/`
- *   keeps serving the static website.
- * - On host mcp.modovalle.app, `/robots.txt` is rewritten to the static `/mcp-robots.txt`.
- * - `/mcp` reaches the MCP function on every host as an internal fallback; it is
- *   not advertised.
+ * - The MCP function lives at /_mcp, which does not clash with the website.
+ * - On host mcp.modovalle.app, the root path / and /mcp (with or without a
+ *   trailing slash) are rewritten to the MCP function.
+ * - On every other host (modovalle.app, www, modovalle.vercel.app, previews), /
+ *   keeps serving the static website, /mcp/ and /en/mcp/ serve the static
+ *   instructions pages, and /mcp redirects to /mcp/.
+ * - On host mcp.modovalle.app, /robots.txt is rewritten to the static /mcp-robots.txt.
  */
 export const MCP_HOST = "mcp.modovalle.app";
+/** Internal path of the MCP function in the Vercel Build Output. */
+export const MCP_FUNCTION_PATH = "/_mcp";
 
 export interface VercelOutputConfig {
   version: 3;
@@ -19,9 +22,14 @@ export const vercelOutputConfig: VercelOutputConfig = {
   version: 3,
   routes: [
     {
-      src: "^/$",
+      src: "^/(?:mcp/?)?$",
       has: [{ type: "host", value: MCP_HOST }],
-      dest: "/mcp",
+      dest: MCP_FUNCTION_PATH,
+    },
+    {
+      src: "^/mcp$",
+      status: 308,
+      headers: { Location: "/mcp/" },
     },
     // The MCP host serves its own robots.txt (allow all, no sitemap) instead of the website's.
     {

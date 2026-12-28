@@ -6,6 +6,7 @@ import { retailerDisplayName } from "@modovalle/calculator/engine";
  */
 import { DATA_REPO_URL } from "./retailers.js";
 import { STRINGS, localePath, type Locale } from "./i18n.js";
+import { BRAND_MARK_SVG, THEME_INIT_SCRIPT, renderThemeToggle } from "./theme.js";
 import { escapeHtml } from "./html.js";
 import { contactJsonLd, renderContactLinks, resolveRetailerContact } from "./contact-links.js";
 import { renderSocialMeta } from "./social.js";
@@ -323,6 +324,7 @@ export function renderCatalogShell(opts: PageShellOpts): string {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    ${THEME_INIT_SCRIPT}
     <title>${escapeHtml(opts.title)}</title>
     <meta name="description" content="${escapeHtml(opts.description)}" />
     ${renderSocialMeta({ locale: opts.locale, title: opts.title, description: opts.description, url: canonicalUrl })}
@@ -344,7 +346,7 @@ ${ldScripts}
     <header class="site-header">
       <div class="container-wide header-inner">
         <a class="brand" href="${home}" aria-label="${t.home}">
-          <img class="brand-mark" src="/icon.svg" alt="" width="28" height="28" />
+          ${BRAND_MARK_SVG}
           <span class="wordmark"><strong>modo</strong>valle</span>
         </a>
         <div class="header-right">
@@ -363,9 +365,11 @@ ${opts.mainHtml}
 
     <footer class="site-footer">
       <div class="container-wide footer-inner">
-        <p class="footer-meta"><a href="${DATA_LICENSE_URL}">${t.footerLicense}</a> · ${t.footerDaily} · <a href="/llms.txt">llms.txt</a> · <a href="${X_ACCOUNT_URL}">X<span class="visually-hidden"> (${X_ACCOUNT_HANDLE})</span></a></p>
-        <p class="footer-disclaimer">${t.disclaimer}</p>
-        <p class="footer-credit"><a href="https://xavijam.com">by xavijam</a></p>
+        <div class="footer-top">
+          <p class="footer-meta"><a class="footer-x" href="${X_ACCOUNT_URL}">𝕏 ${X_ACCOUNT_HANDLE}</a> · <a href="${DATA_LICENSE_URL}">${t.footerLicense}</a></p>
+        </div>
+        <p class="footer-disclaimer">${t.disclaimer} · ${t.footerDaily} · <a href="/llms.txt">llms.txt</a> · <a href="https://xavijam.com">by xavijam</a></p>
+        <div class="footer-theme">${renderThemeToggle(opts.locale)}</div>
       </div>
     </footer>
   </body>

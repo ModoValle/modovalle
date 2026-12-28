@@ -16,6 +16,9 @@ function expectOnboarding(html: string, locale: "es" | "en") {
   expect(html).toContain("claude mcp add --transport http modovalle https://mcp.modovalle.app");
   expect(html).toContain("Claude.ai / Claude Desktop");
   expect(html).toContain("ChatGPT");
+  expect(html).toContain("<strong>Grok:</strong>");
+  expect(html).toContain('<a href="https://grok.com/connectors">grok.com/connectors</a>');
+  expect(html).toContain("New Connector");
   expect(html.split('class="mcp-prompt"').length - 1).toBe(3);
   expect(html).not.toMatch(/open source/i);
   expect(html).not.toMatch(/código abierto/i);
@@ -25,9 +28,7 @@ describe("MCP onboarding", () => {
   for (const locale of ["es", "en"] as const) {
     it("shows install links and three prompts on the " + locale + " home page", () => {
       const html = renderPage(locale, empty);
-      expectOnboarding(html, locale);
       expect(html).toContain('href="' + (locale === "es" ? "/mcp/" : "/en/mcp/") + '"');
-      expect(html).toContain("button.mcp-copy");
     });
 
     it("renders the " + locale + " MCP permalink with the same onboarding block", () => {

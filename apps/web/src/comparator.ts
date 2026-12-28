@@ -1,5 +1,4 @@
 /** Client-side hydration and live interaction for /comparador/ and /en/comparator/. */
-import { inject } from "@vercel/analytics";
 import "./styles.css";
 import type { Locale } from "./lib/i18n.js";
 import {
@@ -24,8 +23,6 @@ import {
 } from "./lib/comparator-render.js";
 import { formatCnmcQrError, parseCnmcQrUrl, type CnmcQrData } from "./lib/cnmc-qr.js";
 import { formatPdfQrError, formatPdfScanProgress, isPdfFile } from "./lib/qr-pdf-scan.js";
-
-inject();
 
 const root = document.getElementById("comparator-app");
 if (root) {

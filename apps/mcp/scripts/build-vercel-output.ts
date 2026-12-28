@@ -4,7 +4,7 @@
  *
  *   apps/web/.vercel/output/config.json
  *   apps/web/.vercel/output/static/**            (copy of apps/web/dist)
- *   apps/web/.vercel/output/functions/mcp.func/  (bundled MCP server, Node.js)
+ *   apps/web/.vercel/output/functions/_mcp.func/  (bundled MCP server, Node.js)
  *
  * The deploy workflow uploads it with `vercel deploy --prebuilt`.
  * The MCP function is a single bundled CommonJS file with the data bundle inside,
@@ -14,7 +14,7 @@ import { build } from "esbuild";
 import { cp, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { vercelOutputConfig } from "./vercel-config.js";
+import { MCP_FUNCTION_PATH, vercelOutputConfig } from "./vercel-config.js";
 import {
   AI_CATALOG_PATH,
   SERVER_CARD_PATH,
@@ -47,7 +47,7 @@ const catalogFile = resolve(output, "static" + AI_CATALOG_PATH);
 await mkdir(resolve(catalogFile, ".."), { recursive: true });
 await writeFile(catalogFile, renderAiCatalogJson());
 
-const funcDir = resolve(output, "functions/mcp.func");
+const funcDir = resolve(output, "functions" + MCP_FUNCTION_PATH + ".func");
 await mkdir(funcDir, { recursive: true });
 
 await build({

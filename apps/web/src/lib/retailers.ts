@@ -19,6 +19,8 @@ export interface LoadResult {
   electricityTariffs?: number | null;
   /** Number of bundled gas tariff files, or null when unknown. */
   gasTariffs?: number | null;
+  /** Distinct retailers with at least one published electricity or gas tariff, or null when unknown. */
+  retailersWithTariffs?: number | null;
 }
 
 /** A retailer record as published, kept loose on purpose. */

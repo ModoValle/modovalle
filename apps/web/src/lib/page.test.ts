@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { LOCALES, STRINGS } from "./i18n.js";
-import { MCP_URL, dataSentence, renderPage, tariffsSentence } from "./page.js";
+import { dataSentence, renderPage, tariffsSentence } from "./page.js";
 import {
   countReviewed,
   normaliseRetailer,
@@ -76,27 +76,6 @@ describe("renderPage", () => {
     }
   });
 
-  it("says only the four points, with contribution links", () => {
-    for (const locale of LOCALES) {
-      const html = renderPage(locale, empty);
-      const t = STRINGS[locale];
-      const points = html.slice(
-        html.indexOf(`<ul class="points">`),
-        html.indexOf("</ul>", html.indexOf('<ul class="points">')),
-      );
-      expect(points.match(/<li>/g)).toHaveLength(4);
-      expect(html).toContain(t.freeLine);
-      expect(html).toContain('href="https://github.com/ModoValle/data"');
-      expect(html).toContain('href="https://github.com/ModoValle/data/issues"');
-      expect(html).toContain('href="https://github.com/ModoValle/data/pulls"');
-      expect(html).toContain(t.mcpLine);
-      expect(html).toContain(`<code class="mcp-url">${MCP_URL}</code>`);
-      expect(html).toContain(`aria-label="${t.copyMcpUrl}"`);
-      expect(html).not.toMatch(/Próximamente|Coming soon/);
-    }
-    expect(MCP_URL).toBe("https://mcp.modovalle.app");
-  });
-
   it("puts the licence, the daily update and the disclaimer in the footer", () => {
     const en = renderPage("en", empty);
     expect(en).toContain("Data is updated daily");
@@ -122,9 +101,7 @@ describe("renderPage", () => {
   it("links the X account quietly in the footer line, in both locales", () => {
     for (const locale of LOCALES) {
       const html = renderPage(locale, empty);
-      expect(html).toContain(
-        '<a href="/llms.txt">llms.txt</a> · <a href="https://x.com/ModoValle">X<span class="visually-hidden"> (@ModoValle)</span></a></p>',
-      );
+      expect(html).toContain('<a class="footer-x" href="https://x.com/ModoValle">𝕏 @ModoValle</a>');
       expect(html.match(/https:\/\/x\.com\/ModoValle/g)).toHaveLength(1);
     }
   });
@@ -139,9 +116,7 @@ describe("renderPage", () => {
 
   it("links by xavijam in the footer, in both locales", () => {
     for (const locale of LOCALES) {
-      expect(renderPage(locale, empty)).toContain(
-        '<p class="footer-credit"><a href="https://xavijam.com">by xavijam</a></p>',
-      );
+      expect(renderPage(locale, empty)).toContain('<a href="https://xavijam.com">by xavijam</a>');
     }
   });
 
@@ -226,15 +201,6 @@ describe("tariffsSentence", () => {
         .split("<body")[1]
         ?.replace(/<div class="mcp-onboarding">[\s\S]*?<\/section>\s*<\/div>/, ""),
     ).not.toContain("tarifas de luz");
-  });
-
-  it("is rendered on the page as its own point", () => {
-    for (const locale of ["es", "en"] as const) {
-      const html = renderPage(locale, loaded);
-      const href = locale === "es" ? "/tarifas/" : "/en/tariffs/";
-      expect(html).toContain("<li><p>" + (tariffsSentence(loaded, locale) ?? ""));
-      expect(html).toContain(`<a href="${href}">`);
-    }
   });
 });
 

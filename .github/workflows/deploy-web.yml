@@ -25,6 +25,8 @@ env:
   VERCEL_CLI_VERSION: 69.2.0
   VERCEL_SCOPE: xavi-jam
   VERCEL_PROJECT: modovalle
+  # Public analytics website ID; it is embedded in the built HTML.
+  UMAMI_WEBSITE_ID: 7f6c1420-6261-41b7-b549-c3a4c16794a0
 
 jobs:
   production:
@@ -107,7 +109,7 @@ jobs:
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
-          # Deploys the Build Output in .vercel/output (static site + MCP function at /mcp);
+          # Deploys the Build Output in .vercel/output (static site + MCP function at /_mcp);
           # --create-if-missing creates the project on the first deploy.
           url=$(vercel deploy --prebuilt --archive=tgz --prod --yes --project "$VERCEL_PROJECT" --create-if-missing --scope "$VERCEL_SCOPE" --token "$VERCEL_TOKEN")
           echo "Production URL: $url" >> "$GITHUB_STEP_SUMMARY"
@@ -160,7 +162,7 @@ jobs:
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
-          # Deploys the Build Output in .vercel/output (static site + MCP function at /mcp);
+          # Deploys the Build Output in .vercel/output (static site + MCP function at /_mcp);
           # --create-if-missing creates the project on the first deploy.
           url=$(vercel deploy --prebuilt --archive=tgz --yes --project "$VERCEL_PROJECT" --create-if-missing --scope "$VERCEL_SCOPE" --token "$VERCEL_TOKEN")
           echo "url=$url" >> "$GITHUB_OUTPUT"
