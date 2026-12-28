@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { renderCatalogShell } from "./catalog.js";
 import { renderComparatorPage } from "./comparator-page.js";
-import { HERO_PHRASES, realDataLine, renderPage } from "./page.js";
+import { HERO_PHRASES, HERO_STABLE_SCRIPT, realDataLine, renderPage } from "./page.js";
 import { THEME_LABELS, renderThemeToggle } from "./theme.js";
 import { renderMcpPage } from "./mcp-page.js";
 import type { LoadResult } from "./retailers.js";
@@ -46,6 +46,25 @@ describe("home redesign", () => {
       expect(phrase).toContain("de {w}");
       expect(phrase).not.toMatch(/\bla luz\b|\bel gas\b/);
     }
+  });
+
+  it("uses the per-word underline only in English and keeps the Spanish highlighted word", () => {
+    const css = readFileSync(resolve(import.meta.dirname, "../styles.css"), "utf8");
+    const base = css.slice(
+      css.indexOf(".swap-words {"),
+      css.indexOf(".swap-a,", css.indexOf(".swap-words {")),
+    );
+    expect(base).toContain("display: inline-grid;");
+    expect(base).toContain("background: var(--subtle);");
+    const english = css.slice(css.indexOf('html[lang="en"] .swap-words {'));
+    const rule = english.slice(0, english.indexOf("}"));
+    expect(rule).toContain("background: none;");
+    expect(rule).toContain("border: 0;");
+    expect(rule).toContain("text-decoration-line: underline;");
+    expect(rule).toContain("text-decoration-thickness: 0.09em;");
+    expect(rule).toContain("text-underline-offset: 0.32em;");
+    expect(renderPage("en", loaded)).toContain(HERO_STABLE_SCRIPT);
+    expect(renderPage("es", loaded)).not.toContain(HERO_STABLE_SCRIPT);
   });
 
   it("keeps the swapping word out of screen reader updates", () => {
