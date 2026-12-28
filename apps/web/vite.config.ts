@@ -8,6 +8,13 @@ import { defineConfig, type Plugin } from "vite";
 import type { Locale } from "./src/lib/i18n.js";
 import { renderPage } from "./src/lib/page.js";
 import { renderLlmsTxt, type LlmsBundle } from "./src/lib/llms.js";
+import { renderMcpPage } from "./src/lib/mcp-page.js";
+import {
+  AI_CATALOG_PATH,
+  SERVER_CARD_PATH,
+  renderAiCatalogJson,
+  renderServerCardJson,
+} from "../mcp/src/server-card.js";
 import {
   buildCatalogIndex,
   hubPath,
@@ -205,7 +212,16 @@ function catalogPlugin(): Plugin {
       const cssTags = indexHtml.match(/<link\b[^>]*\brel="stylesheet"[^>]*>/g) ?? [];
       const assetsHtml = cssTags.join("\n    ");
 
-      const pages: { urlPath: string; html: string }[] = [];
+      const pages: { urlPath: string; html: string }[] = [
+        { urlPath: "/mcp/", html: renderMcpPage("es", assetsHtml) },
+        { urlPath: "/en/mcp/", html: renderMcpPage("en", assetsHtml) },
+      ];
+      const cardFile = resolve(outDir, "." + SERVER_CARD_PATH);
+      await mkdir(dirname(cardFile), { recursive: true });
+      await writeFile(cardFile, renderServerCardJson());
+      const catalogFile = resolve(outDir, "." + AI_CATALOG_PATH);
+      await mkdir(dirname(catalogFile), { recursive: true });
+      await writeFile(catalogFile, renderAiCatalogJson());
       for (const locale of ["es", "en"] as const) {
         pages.push(
           { urlPath: hubPath(locale), html: renderTariffsHub(index, locale, assetsHtml) },

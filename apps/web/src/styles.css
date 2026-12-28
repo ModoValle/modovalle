@@ -1406,3 +1406,72 @@ main {
   color: #000;
   overflow-wrap: anywhere;
 }
+
+/* MCP onboarding pages (/mcp/, /en/mcp/) */
+.mcp-lede {
+  color: #555;
+  max-width: 46rem;
+}
+.mcp-code {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0.75rem;
+}
+.mcp-code pre {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #e5e5e5;
+  background: #fff;
+  overflow-x: auto;
+  font-size: 0.85rem;
+}
+.mcp-code pre code {
+  white-space: pre;
+}
+.mcp-prompt-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #e5e5e5;
+}
+.mcp-copy,
+.mcp-btn {
+  flex: 0 0 auto;
+  display: inline-block;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid #000;
+  background: #fff;
+  color: #000;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  text-decoration: none;
+}
+.mcp-copy:hover,
+.mcp-btn:hover,
+.mcp-copy:focus-visible,
+.mcp-btn:focus-visible {
+  background: #000;
+  color: #fff;
+}
+.mcp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.mcp-prompts {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.mcp-prompt-label {
+  margin: 0.5rem 0 0;
+  font-weight: 600;
+}
+.mcp-tools code {
+  font-size: 0.85rem;
+}

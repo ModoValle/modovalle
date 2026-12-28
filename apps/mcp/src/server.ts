@@ -1,5 +1,6 @@
 /** MCP server definition: read-only tools over the bundled electricity and gas data. */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
 
 import {
   datasetInfo,
@@ -37,6 +38,102 @@ function json(value: unknown, isError = false) {
     content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }],
     ...(isError ? { isError: true } : {}),
   };
+}
+
+const optionalText = (description: string) => z.string().max(40).optional().describe(description);
+
+function promptResult(description: string, lines: string[]) {
+  return {
+    description,
+    messages: [
+      { role: "user" as const, content: { type: "text" as const, text: lines.join("\n") } },
+    ],
+  };
+}
+
+function profileLine(parts: [string, string | undefined][]): string {
+  const given = parts.filter(([, v]) => v !== undefined && v.trim() !== "");
+  return given.length === 0
+    ? "If the household profile is not given, ask for it before estimating."
+    : "Household profile: " + given.map(([k, v]) => k + " " + (v ?? "").trim()).join(", ") + ".";
+}
+
+const COMMON_RULES =
+  "Use only values returned by the tools, cite each record's source_url and checked_at, say whether taxes are included, and remind the user to confirm current prices with the retailer. Never invent missing values.";
+
+function registerPrompts(server: McpServer): void {
+  server.registerPrompt(
+    "compare_electricity_tariffs",
+    {
+      title: "Compare electricity tariffs",
+      description: "Compare Spanish household electricity tariffs (2.0TD) for a household profile.",
+      argsSchema: {
+        power_kw: optionalText("Contracted power in kW, e.g. 4.6"),
+        annual_kwh: optionalText("Annual electricity consumption in kWh"),
+        territory: optionalText("peninsula_balears, canarias or ceuta_melilla"),
+      },
+    },
+    ({ power_kw, annual_kwh, territory }) =>
+      promptResult("Compare Spanish household electricity tariffs.", [
+        "Compare Spanish household electricity tariffs (2.0TD) with the Modo Valle MCP tools.",
+        profileLine([
+          ["contracted power (kW):", power_kw],
+          ["annual consumption (kWh):", annual_kwh],
+          ["territory:", territory],
+        ]),
+        "Call estimate_annual_electricity_cost with power_p1_kw and annual_kwh (or the P1/P2/P3 split if known), then use get_electricity_tariff for details on the cheapest options.",
+        COMMON_RULES,
+      ]),
+  );
+
+  server.registerPrompt(
+    "compare_gas_tariffs",
+    {
+      title: "Compare gas tariffs",
+      description: "Compare Spanish household natural gas tariffs (RL.1, RL.2, RL.3).",
+      argsSchema: {
+        annual_kwh: optionalText("Annual gas consumption in kWh"),
+        tariff_group: optionalText("Gas access tariff: rl1, rl2 or rl3"),
+      },
+    },
+    ({ annual_kwh, tariff_group }) =>
+      promptResult("Compare Spanish household natural gas tariffs.", [
+        "Compare Spanish household natural gas tariffs (RL.1/RL.2/RL.3) with the Modo Valle MCP tools.",
+        profileLine([
+          ["annual gas consumption (kWh):", annual_kwh],
+          ["tariff group:", tariff_group],
+        ]),
+        "Call estimate_annual_gas_cost with annual_kwh (and toll if a tariff group is given), then use get_gas_tariff for details on the cheapest options.",
+        COMMON_RULES,
+      ]),
+  );
+
+  server.registerPrompt(
+    "compare_dual_tariffs",
+    {
+      title: "Compare dual electricity and gas tariffs",
+      description:
+        "Compare combined electricity and gas offers against the best separate electricity and gas tariffs.",
+      argsSchema: {
+        power_kw: optionalText("Contracted electricity power in kW, e.g. 4.6"),
+        electricity_kwh: optionalText("Annual electricity consumption in kWh"),
+        gas_kwh: optionalText("Annual gas consumption in kWh"),
+        territory: optionalText("peninsula_balears, canarias or ceuta_melilla"),
+      },
+    },
+    ({ power_kw, electricity_kwh, gas_kwh, territory }) =>
+      promptResult("Compare combined electricity and gas offers.", [
+        "Compare combined household electricity (2.0TD) and natural gas (RL.1/RL.2/RL.3) offers with the Modo Valle MCP tools.",
+        profileLine([
+          ["contracted power (kW):", power_kw],
+          ["annual electricity (kWh):", electricity_kwh],
+          ["annual gas (kWh):", gas_kwh],
+          ["territory:", territory],
+        ]),
+        "Call estimate_annual_dual_cost with power_p1_kw, annual_electricity_kwh and annual_gas_kwh, and compare best_separate with same_retailer_rankings (including dual bundles).",
+        COMMON_RULES,
+      ]),
+  );
 }
 
 export function createServer(): McpServer {
@@ -189,6 +286,8 @@ export function createServer(): McpServer {
       return json(result, result.error);
     },
   );
+
+  registerPrompts(server);
 
   return server;
 }

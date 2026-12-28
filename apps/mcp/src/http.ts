@@ -10,6 +10,7 @@ import { Readable } from "node:stream";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 
 import { createServer } from "./server.js";
+import { analyticsEnabled, trackMcpRequest } from "./analytics.js";
 
 /**
  * MCP responses depend on the request (method, Accept) and must never be cached
@@ -169,7 +170,25 @@ function sendWebResponse(res: ServerResponse, response: Response): void {
 /** Node.js (req, res) handler, used by the Vercel function and the local server. */
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   try {
-    const response = await handleMcpRequest(await toWebRequest(req));
+    const request = await toWebRequest(req);
+    // Metadata-only analytics copy; only read when analytics is enabled.
+    const analyticsBody =
+      request.method === "POST" && analyticsEnabled()
+        ? await request
+            .clone()
+            .text()
+            .catch(() => null)
+        : null;
+    const startedAt = Date.now();
+    const response = await handleMcpRequest(request);
+    if (analyticsBody !== null) {
+      trackMcpRequest(
+        analyticsBody,
+        request.headers.get("user-agent"),
+        response.status,
+        Date.now() - startedAt,
+      );
+    }
     sendWebResponse(res, response);
   } catch (error) {
     console.error("[modovalle-mcp] request failed", error);
