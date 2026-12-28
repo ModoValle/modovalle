@@ -77,6 +77,19 @@ pnpm --filter @modovalle/web build
 pnpm --filter @modovalle/mcp serve --static ../web/.vercel/output/static   # local server, MCP at /mcp
 ```
 
+### Official MCP Registry
+
+The root `server.json` describes the server for the [Official MCP Registry](https://registry.modelcontextprotocol.io) as `app.modovalle/modovalle`. Keep its `version` in sync with `SERVER_VERSION` in `apps/mcp/src/server.ts`. Domain ownership is verified through `https://modovalle.app/.well-known/mcp-registry-auth`, which serves only the public Ed25519 key from `apps/web/public/.well-known/mcp-registry-auth`. Never commit the private key.
+
+After the verification file is deployed, run from the repository root:
+
+```sh
+mcp-publisher login http --domain modovalle.app --private-key <hex>
+mcp-publisher publish
+```
+
+To avoid leaving the key in shell history, pass it through the `MCP_PRIVATE_KEY` environment variable or use `--private-key-file <path>` instead of `--private-key <hex>`.
+
 ## Licence
 
 - Source code in this repository: [Apache License 2.0](./LICENSE).
