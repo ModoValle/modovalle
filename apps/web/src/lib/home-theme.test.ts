@@ -53,11 +53,14 @@ describe("home redesign", () => {
 
   it("shows the real data line from build-time counts and omits it without data", () => {
     expect(realDataLine(loaded, "es")).toContain(
-      '<strong class="num">487 tarifas</strong> de <strong class="num">149 comercializadoras</strong> en España.',
+      "<strong>487 tarifas</strong> de <strong>149 comercializadoras</strong> en España.",
     );
     expect(realDataLine(loaded, "en")).toContain(
-      '<strong class="num">487 tariffs</strong> from <strong class="num">149 retailers</strong> in Spain.',
+      "<strong>487 tariffs</strong> from <strong>149 retailers</strong> in Spain.",
     );
+    expect(realDataLine(loaded, "es")).toContain("<strong>gratis</strong>");
+    expect(realDataLine(loaded, "en")).toContain("<strong>free</strong>");
+    expect(realDataLine(loaded, "es")).not.toContain('class="num"');
     expect(realDataLine(empty, "es")).toBe("");
     expect(renderPage("es", empty)).not.toContain("hero-data");
   });
@@ -74,6 +77,8 @@ describe("home redesign", () => {
     for (const html of [es, en]) {
       expect(html).toContain('href="https://github.com/ModoValle"');
       expect(html).toContain('class="github-mark"');
+      expect(html).not.toContain("home-entry-featured");
+      expect(html.match(/<a class="home-entry" /g)).toHaveLength(3);
       expect(html).not.toContain("home-repo");
       expect(html.toLowerCase()).not.toContain("open source");
       expect(html.toLowerCase()).not.toContain("código abierto");

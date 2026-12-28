@@ -12,6 +12,8 @@
   --muted-2: #666;
   --faint: #999;
   --hover: #f0f0f0;
+  --card-contrast: #000;
+  --card-hover: #fafafa;
   color-scheme: light;
 }
 
@@ -29,6 +31,8 @@
     --muted-2: #a3a3a3;
     --faint: #8a8a8a;
     --hover: #1f1f1f;
+    --card-contrast: #fff;
+    --card-hover: #0d0d0d;
     color-scheme: dark;
   }
 }
@@ -45,6 +49,8 @@
   --muted-2: #a3a3a3;
   --faint: #8a8a8a;
   --hover: #1f1f1f;
+  --card-contrast: #fff;
+  --card-hover: #0d0d0d;
   color-scheme: dark;
 }
 
@@ -1647,11 +1653,6 @@ html[data-hero="4"] .hero-phrase[data-hero-phrase="4"] {
   font-weight: 700;
 }
 
-.hero-data .num {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  font-variant-numeric: tabular-nums;
-}
-
 .home-entries {
   display: grid;
   gap: 0.75rem;
@@ -1669,21 +1670,24 @@ html[data-hero="4"] .hero-phrase[data-hero-phrase="4"] {
   text-decoration: none;
 }
 
-.home-entry:hover .home-entry-title,
-.home-entry:focus-visible .home-entry-title {
-  text-decoration: underline solid;
-  text-underline-offset: 0.2em;
+.home-entry,
+.home-entry:hover,
+.home-entry:focus,
+.home-entry:focus-visible,
+.home-entry *,
+.home-entry:hover *,
+.home-entry:focus-visible * {
+  text-decoration: none;
 }
 
-.home-entry-featured {
-  background: var(--fg);
-  border-color: var(--fg);
-  color: var(--bg);
+.home-entry:hover {
+  border-color: var(--card-contrast);
+  background: var(--card-hover);
 }
 
-.home-entry-featured .home-entry-text {
-  color: var(--bg);
-  opacity: 0.75;
+.home-entry:focus-visible {
+  outline: 2px solid var(--card-contrast);
+  outline-offset: 3px;
 }
 
 .home-entry-body {
@@ -1720,6 +1724,31 @@ html[data-hero="4"] .hero-phrase[data-hero-phrase="4"] {
 .home-entry-arrow {
   flex: 0 0 auto;
   font-size: 1.4rem;
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-entry {
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease;
+  }
+
+  .home-entry-arrow {
+    transition: transform 0.15s ease;
+  }
+
+  .home-entry:hover .home-entry-arrow {
+    transform: translateX(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-entry,
+  .home-entry-arrow {
+    transition: none;
+    transform: none;
+  }
 }
 
 .home-github {

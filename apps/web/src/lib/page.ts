@@ -86,27 +86,27 @@ export function realDataLine(result: LoadResult, locale: Locale): string {
       ? "retailer"
       : "retailers";
   const first = es
-    ? '<strong class="num">' +
+    ? "<strong>" +
       fmt(e + g) +
       " " +
       tariffs +
-      '</strong> de <strong class="num">' +
+      "</strong> de <strong>" +
       fmt(m) +
       " " +
       retailers +
       "</strong> en España."
-    : '<strong class="num">' +
+    : "<strong>" +
       fmt(e + g) +
       " " +
       tariffs +
-      '</strong> from <strong class="num">' +
+      "</strong> from <strong>" +
       fmt(m) +
       " " +
       retailers +
       "</strong> in Spain.";
   const second = es
-    ? "Revisadas a diario, gratis y sin comisiones."
-    : "Reviewed daily, free and commission-free.";
+    ? "Revisadas a diario, <strong>gratis</strong> y sin comisiones."
+    : "Reviewed daily, <strong>free</strong> and commission-free.";
   return '<p class="hero-data">' + first + "<br />" + second + "</p>";
 }
 
@@ -128,10 +128,8 @@ function renderEntries(locale: Locale, result: LoadResult): string {
       ? "Consulta las fichas de cada tarifa y comercializadora."
       : "Browse every tariff and retailer.";
   const arrow = '<span class="home-entry-arrow" aria-hidden="true">→</span>';
-  const card = (href: string, title: string, text: string, featured: boolean, tag: string) =>
-    '        <a class="home-entry' +
-    (featured ? " home-entry-featured" : "") +
-    '" href="' +
+  const card = (href: string, title: string, text: string, tag: string) =>
+    '        <a class="home-entry" href="' +
     href +
     '"><span class="home-entry-body"><span class="home-entry-title">' +
     escapeHtml(title) +
@@ -152,7 +150,6 @@ function renderEntries(locale: Locale, result: LoadResult): string {
       es
         ? "Mete tu consumo y calcula tu factura anual real."
         : "Enter your usage and estimate your real annual bill.",
-      true,
       "",
     ) +
     "\n" +
@@ -162,11 +159,10 @@ function renderEntries(locale: Locale, result: LoadResult): string {
       es
         ? "Conéctalo en Cursor, VS Code, Claude o ChatGPT con una URL."
         : "Connect it to Cursor, VS Code, Claude or ChatGPT with one URL.",
-      false,
       ' <span class="home-entry-tag">MCP</span>',
     ) +
     "\n" +
-    card(es ? "/tarifas/" : "/en/tariffs/", es ? "Tarifas" : "Tariffs", tariffsText, false, "") +
+    card(es ? "/tarifas/" : "/en/tariffs/", es ? "Tarifas" : "Tariffs", tariffsText, "") +
     "\n      </nav>"
   );
 }
