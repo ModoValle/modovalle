@@ -2,11 +2,12 @@ import { buildComparatorPayload, hydrateComparatorDataset } from "./src/lib/comp
 import { renderComparatorPage } from "./src/lib/comparator-page.js";
 import { renderComparatorApp } from "./src/lib/comparator-render.js";
 import { DEFAULT_STATE } from "./src/lib/comparator-state.js";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import type { Locale } from "./src/lib/i18n.js";
 import { renderPage } from "./src/lib/page.js";
+import { injectUmami, umamiScriptTag } from "./src/lib/umami.js";
 import { renderLlmsTxt, type LlmsBundle } from "./src/lib/llms.js";
 import { renderMcpPage } from "./src/lib/mcp-page.js";
 import {
@@ -79,6 +80,7 @@ async function loadBundle(): Promise<LoadResult> {
     ),
     electricityTariffs: bundle.tariffs?.length ?? null,
     gasTariffs: bundle.gas_tariffs?.length ?? null,
+    retailersWithTariffs: buildCatalogIndex(bundle).retailersWithTariffs.length,
   };
   console.log(
     `[modovalle-web] retailers: using data bundle (${result.retailers.length}; ${result.electricityTariffs ?? 0} electricity and ${result.gasTariffs ?? 0} gas tariffs)`,
@@ -343,7 +345,7 @@ function comparatorPlugin(): Plugin {
 
 export default defineConfig({
   appType: "mpa",
-  plugins: [pagesPlugin(), comparatorPlugin(), llmsPlugin(), catalogPlugin()],
+  plugins: [pagesPlugin(), comparatorPlugin(), llmsPlugin(), catalogPlugin(), umamiPlugin()],
   build: {
     outDir: "dist",
     sourcemap: false,
@@ -357,3 +359,42 @@ export default defineConfig({
     },
   },
 });
+
+/** Adds the Umami Cloud script to every built HTML page when UMAMI_WEBSITE_ID is set. */
+function umamiPlugin(): Plugin {
+  let outDir = "";
+  return {
+    name: "modovalle-umami",
+    apply: "build",
+    enforce: "post",
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    async closeBundle() {
+      const id = process.env.UMAMI_WEBSITE_ID;
+      if (!umamiScriptTag(id)) {
+        console.log(
+          "[modovalle-web] umami: UMAMI_WEBSITE_ID unset or invalid; no analytics script",
+        );
+        return;
+      }
+      let count = 0;
+      const walk = async (dir: string): Promise<void> => {
+        for (const entry of await readdir(dir, { withFileTypes: true })) {
+          const path = resolve(dir, entry.name);
+          if (entry.isDirectory()) await walk(path);
+          else if (entry.name.endsWith(".html")) {
+            const html = await readFile(path, "utf8");
+            const next = injectUmami(html, id);
+            if (next !== html) {
+              await writeFile(path, next);
+              count += 1;
+            }
+          }
+        }
+      };
+      await walk(outDir);
+      console.log("[modovalle-web] umami: added analytics script to " + String(count) + " pages");
+    },
+  };
+}

@@ -1,8 +1,4 @@
-import { inject } from "@vercel/analytics";
 import "./styles.css";
-
-// Vercel Web Analytics (cookieless). Loads /_vercel/insights/script.js on Vercel.
-inject();
 
 // Copy-to-clipboard button for the MCP URL. Shown only when the browser supports it.
 const copyButton = document.querySelector<HTMLButtonElement>("button.copy-button");

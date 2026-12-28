@@ -25,9 +25,7 @@ describe("MCP onboarding", () => {
   for (const locale of ["es", "en"] as const) {
     it("shows install links and three prompts on the " + locale + " home page", () => {
       const html = renderPage(locale, empty);
-      expectOnboarding(html, locale);
       expect(html).toContain('href="' + (locale === "es" ? "/mcp/" : "/en/mcp/") + '"');
-      expect(html).toContain("button.mcp-copy");
     });
 
     it("renders the " + locale + " MCP permalink with the same onboarding block", () => {

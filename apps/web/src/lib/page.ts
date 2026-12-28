@@ -1,9 +1,9 @@
 /** Build-time rendering of the full page for one locale. */
 import { LOCALES, STRINGS, localePath, type Locale } from "./i18n.js";
 import { escapeHtml } from "./html.js";
-import { MCP_COPY_SCRIPT, renderMcpOnboarding } from "./mcp-page.js";
+import { BRAND_MARK_SVG, THEME_INIT_SCRIPT, renderThemeToggle } from "./theme.js";
 import { renderSocialMeta } from "./social.js";
-import { countReviewed, DATA_REPO_URL, type LoadResult } from "./retailers.js";
+import { countReviewed, type LoadResult } from "./retailers.js";
 
 const DATA_LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";
 const X_ACCOUNT_URL = "https://x.com/ModoValle";
@@ -12,12 +12,183 @@ const X_ACCOUNT_HANDLE = "@ModoValle";
 /** Public URL of the remote MCP server. */
 export const MCP_URL = "https://mcp.modovalle.app";
 
-const COPY_ICON = `<svg class="icon-copy" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="5.5" y="5.5" width="8" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-7a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
-const CHECK_ICON = `<svg class="icon-check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
+/** Rotating home headlines. "{w}" marks the luz/gas (electricity/gas) swap. */
+export const HERO_PHRASES: Record<Locale, string[]> = {
+  es: [
+    "No gastes tokens buscando tarifas de {w}, ya las hemos revisado todas.",
+    "Compara tarifas de {w} sin dejar tu teléfono ni tu correo.",
+    "El comparador de tarifas de {w} que nunca te llamará a la hora de la siesta.",
+    "Todas las tarifas de {w} de España, abiertas y listas para tu IA.",
+    "No gastes tokens en buscar las mejores tarifas de {w}, ya lo hemos hecho nosotros.",
+  ],
+  en: [
+    "Don't spend tokens searching for {w} tariffs, we have already reviewed them all.",
+    "Compare {w} tariffs without leaving your phone number or your email.",
+    "The {w} tariff comparator that will never call you during your afternoon nap.",
+    "Every {w} tariff in Spain, open and ready for your AI.",
+    "Don't spend tokens looking for the best {w} tariffs, we have already done it for you.",
+  ],
+};
 
-function renderMcp(locale: Locale): string {
-  const t = STRINGS[locale];
-  return `<p class="mcp-line">${t.mcpLine} <span class="mcp-endpoint"><code class="mcp-url">${MCP_URL}</code><button type="button" class="copy-button" data-copy="${MCP_URL}" data-copied="${escapeHtml(t.copiedMcpUrl)}" data-failed="${escapeHtml(t.copyFailedMcpUrl)}" aria-label="${escapeHtml(t.copyMcpUrl)}" title="${escapeHtml(t.copyMcpUrl)}" hidden>${COPY_ICON}${CHECK_ICON}</button></span><span class="visually-hidden copy-status" role="status" aria-live="polite"></span> · <a href="${locale === "es" ? "/mcp/" : "/en/mcp/"}">${locale === "es" ? "Cómo conectarlo" : "How to connect"}</a></p>`;
+const HERO_WORDS: Record<Locale, [string, string]> = {
+  es: ["luz", "gas"],
+  en: ["electricity", "gas"],
+};
+
+/** Picks the headline variant before first paint, so there is no flash or layout shift. */
+export const HERO_PICK_SCRIPT =
+  '<script>(function(){var d=document.documentElement;d.setAttribute("data-hero",String(Math.floor(Math.random()*' +
+  String(HERO_PHRASES.es.length) +
+  ")))})()<" +
+  "/script>";
+
+function renderSwap(locale: Locale): string {
+  const [a, b] = HERO_WORDS[locale];
+  return (
+    '<span class="swap"><span class="swap-sr">' +
+    a +
+    '</span><span class="swap-words" aria-hidden="true"><span class="swap-a">' +
+    a +
+    '</span><span class="swap-b">' +
+    b +
+    "</span></span></span>"
+  );
+}
+
+function renderHero(locale: Locale): string {
+  const swap = renderSwap(locale);
+  return HERO_PHRASES[locale]
+    .map((phrase, i) => {
+      const html = phrase
+        .split("{w}")
+        .map((part) => escapeHtml(part))
+        .join(swap);
+      return '<p class="hero-phrase" data-hero-phrase="' + String(i) + '">' + html + "</p>";
+    })
+    .join("\n        ");
+}
+
+/** "N tariffs from M retailers in Spain..." line, or "" when the counts are unknown. */
+export function realDataLine(result: LoadResult, locale: Locale): string {
+  const e = result.electricityTariffs;
+  const g = result.gasTariffs;
+  const m = result.retailersWithTariffs;
+  if (result.status !== "ok" || typeof e !== "number" || typeof g !== "number") return "";
+  if (typeof m !== "number" || m <= 0 || e + g <= 0) return "";
+  const fmt = (n: number) => n.toLocaleString(locale === "es" ? "es-ES" : "en-GB");
+  const es = locale === "es";
+  const tariffs = es ? (e + g === 1 ? "tarifa" : "tarifas") : e + g === 1 ? "tariff" : "tariffs";
+  const retailers = es
+    ? m === 1
+      ? "comercializadora"
+      : "comercializadoras"
+    : m === 1
+      ? "retailer"
+      : "retailers";
+  const first = es
+    ? '<strong class="num">' +
+      fmt(e + g) +
+      " " +
+      tariffs +
+      '</strong> de <strong class="num">' +
+      fmt(m) +
+      " " +
+      retailers +
+      "</strong> en España."
+    : '<strong class="num">' +
+      fmt(e + g) +
+      " " +
+      tariffs +
+      '</strong> from <strong class="num">' +
+      fmt(m) +
+      " " +
+      retailers +
+      "</strong> in Spain.";
+  const second = es
+    ? "Revisadas a diario, gratis y sin comisiones."
+    : "Reviewed daily, free and commission-free.";
+  return '<p class="hero-data">' + first + "<br />" + second + "</p>";
+}
+
+function renderEntries(locale: Locale, result: LoadResult): string {
+  const es = locale === "es";
+  const e = result.electricityTariffs;
+  const g = result.gasTariffs;
+  const fmt = (n: number) => n.toLocaleString(es ? "es-ES" : "en-GB");
+  const hasCounts =
+    result.status === "ok" && typeof e === "number" && typeof g === "number" && e + g > 0;
+  const tariffsText = hasCounts
+    ? es
+      ? fmt(e ?? 0) + " de luz y " + fmt(g ?? 0) + " de gas, con sus condiciones publicadas."
+      : fmt(e ?? 0) +
+        " electricity and " +
+        fmt(g ?? 0) +
+        " gas tariffs, with their published conditions."
+    : es
+      ? "Consulta las fichas de cada tarifa y comercializadora."
+      : "Browse every tariff and retailer.";
+  const arrow = '<span class="home-entry-arrow" aria-hidden="true">→</span>';
+  const card = (href: string, title: string, text: string, featured: boolean, tag: string) =>
+    '        <a class="home-entry' +
+    (featured ? " home-entry-featured" : "") +
+    '" href="' +
+    href +
+    '"><span class="home-entry-body"><span class="home-entry-title">' +
+    escapeHtml(title) +
+    tag +
+    '</span><span class="home-entry-text">' +
+    escapeHtml(text) +
+    "</span></span>" +
+    arrow +
+    "</a>";
+  return (
+    '<nav class="home-entries" aria-label="' +
+    (es ? "Secciones" : "Sections") +
+    '">' +
+    "\n" +
+    card(
+      es ? "/comparador/" : "/en/comparator/",
+      es ? "Comparador" : "Comparator",
+      es
+        ? "Mete tu consumo y calcula tu factura anual real."
+        : "Enter your usage and estimate your real annual bill.",
+      true,
+      "",
+    ) +
+    "\n" +
+    card(
+      es ? "/mcp/" : "/en/mcp/",
+      es ? "Úsalo con tu IA" : "Use it with your AI",
+      es
+        ? "Conéctalo en Cursor, VS Code, Claude o ChatGPT con una URL."
+        : "Connect it to Cursor, VS Code, Claude or ChatGPT with one URL.",
+      false,
+      ' <span class="home-entry-tag">MCP</span>',
+    ) +
+    "\n" +
+    card(es ? "/tarifas/" : "/en/tariffs/", es ? "Tarifas" : "Tariffs", tariffsText, false, "") +
+    "\n      </nav>"
+  );
+}
+
+const GITHUB_MARK_SVG =
+  '<svg class="github-mark" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>';
+
+function renderRepos(locale: Locale): string {
+  const es = locale === "es";
+  return (
+    '<div class="home-github">' +
+    '<a class="github-button" href="https://github.com/ModoValle">' +
+    GITHUB_MARK_SVG +
+    "<span>" +
+    (es ? "Ver en GitHub" : "View on GitHub") +
+    "</span></a>" +
+    '<p class="home-github-note">' +
+    (es
+      ? "Datos CC BY 4.0 y código de la web y el MCP"
+      : "CC BY 4.0 data plus the website and MCP code") +
+    "</p></div>"
+  );
 }
 
 export { escapeHtml } from "./html.js";
@@ -61,16 +232,6 @@ export function tariffsSentence(result: LoadResult, locale: Locale): string | nu
     .join("");
 }
 
-function tariffsItem(result: LoadResult, locale: Locale): string {
-  const sentence = tariffsSentence(result, locale);
-  const cmpHref = locale === "es" ? "/comparador/" : "/en/comparator/";
-  const catHref = locale === "es" ? "/tarifas/" : "/en/tariffs/";
-  const cmpLink = `<a href="${cmpHref}">${escapeHtml(STRINGS[locale].comparatorLink)}</a>`;
-  const catLink = `<a href="${catHref}">${escapeHtml(STRINGS[locale].catalogLink)}</a>`;
-  if (sentence === null) return "";
-  return "        <li><p>" + sentence + " " + cmpLink + " · " + catLink + ".</p></li>\n";
-}
-
 function renderLangSwitcher(locale: Locale): string {
   const t = STRINGS[locale];
   const items = LOCALES.map((other) => {
@@ -91,6 +252,7 @@ export function renderPage(locale: Locale, result: LoadResult): string {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    ${THEME_INIT_SCRIPT}
     <title>${t.title}</title>
     <meta name="description" content="${escapeHtml(t.metaDescription)}" />
     ${renderSocialMeta({ locale, title: t.title, description: t.metaDescription, url: "https://modovalle.app" + home })}
@@ -104,21 +266,17 @@ export function renderPage(locale: Locale, result: LoadResult): string {
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <script type="module" src="/src/main.ts"></script>
-    ${MCP_COPY_SCRIPT}
+    ${HERO_PICK_SCRIPT}
   </head>
   <body>
     <a class="skip-link" href="#main">${t.skip}</a>
     <header class="site-header">
       <div class="container header-inner">
         <a class="brand" href="${home}" aria-label="${t.home}">
-          <img class="brand-mark" src="/icon.svg" alt="" width="28" height="28" />
+          ${BRAND_MARK_SVG}
           <span class="wordmark"><strong>modo</strong>valle</span>
         </a>
         <div class="header-right">
-          <nav class="site-nav" aria-label="${locale === "es" ? "Navegación" : "Navigation"}">
-            <a href="${locale === "es" ? "/comparador/" : "/en/comparator/"}">${t.navComparator}</a>
-            <a href="${locale === "es" ? "/tarifas/" : "/en/tariffs/"}">${t.navTariffs}</a>
-          </nav>
           ${renderLangSwitcher(locale)}
         </div>
       </div>
@@ -126,22 +284,21 @@ export function renderPage(locale: Locale, result: LoadResult): string {
 
     <main id="main" class="container">
       <h1 class="visually-hidden">modovalle</h1>
-      <ul class="points">
-        <li><p>${dataSentence(result, locale)}</p></li>
-${tariffsItem(result, locale)}        <li><p>${t.freeLine}</p></li>
-        <li>
-          <p>${t.contributeBefore}<a href="${DATA_REPO_URL}">${t.contributeData}</a>${t.contributeMiddle}<a href="${DATA_REPO_URL}/issues">${t.contributeIssues}</a>${t.contributeOr}<a href="${DATA_REPO_URL}/pulls">${t.contributePulls}</a>${t.contributeAfter}</p>
-        </li>
-        <li>${renderMcp(locale)}</li>
-      </ul>
-      ${renderMcpOnboarding(locale)}
+      <div class="hero">
+        ${renderHero(locale)}
+      </div>
+      ${realDataLine(result, locale)}
+      ${renderEntries(locale, result)}
+      ${renderRepos(locale)}
     </main>
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <p class="footer-meta"><a href="${DATA_LICENSE_URL}">${t.footerLicense}</a> · ${t.footerDaily} · <a href="/llms.txt">llms.txt</a> · <a href="${X_ACCOUNT_URL}">X<span class="visually-hidden"> (${X_ACCOUNT_HANDLE})</span></a></p>
-        <p class="footer-disclaimer">${t.disclaimer}</p>
-        <p class="footer-credit"><a href="https://xavijam.com">by xavijam</a></p>
+        <div class="footer-top">
+          <p class="footer-meta"><a class="footer-x" href="${X_ACCOUNT_URL}">𝕏 ${X_ACCOUNT_HANDLE}</a> · <a href="${DATA_LICENSE_URL}">${t.footerLicense}</a></p>
+          ${renderThemeToggle(locale)}
+        </div>
+        <p class="footer-disclaimer">${t.disclaimer} · ${t.footerDaily} · <a href="/llms.txt">llms.txt</a> · <a href="https://xavijam.com">by xavijam</a></p>
       </div>
     </footer>
   </body>
