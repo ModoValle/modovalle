@@ -302,7 +302,7 @@ interface PageShellOpts {
   mainHtml: string;
 }
 
-function renderCatalogShell(opts: PageShellOpts): string {
+export function renderCatalogShell(opts: PageShellOpts): string {
   const t = STRINGS[opts.locale];
   const canonicalPath = opts.locale === "es" ? opts.esPath : opts.enPath;
   const canonicalUrl = SITE_URL + canonicalPath;
@@ -1271,6 +1271,7 @@ export function renderSitemapXml(index: CatalogIndex): string {
   const pairs: { es: string; en: string; lastmod: string | null }[] = [
     { es: "/", en: "/en/", lastmod: index.commitDate?.slice(0, 10) ?? null },
     { es: "/comparador/", en: "/en/comparator/", lastmod: index.commitDate?.slice(0, 10) ?? null },
+    { es: "/mcp/", en: "/en/mcp/", lastmod: index.commitDate?.slice(0, 10) ?? null },
     { es: hubPath("es"), en: hubPath("en"), lastmod: index.commitDate?.slice(0, 10) ?? null },
     {
       es: hubPath("es", "electricity"),

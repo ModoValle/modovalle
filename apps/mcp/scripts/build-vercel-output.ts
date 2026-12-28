@@ -15,6 +15,12 @@ import { cp, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { vercelOutputConfig } from "./vercel-config.js";
+import {
+  AI_CATALOG_PATH,
+  SERVER_CARD_PATH,
+  renderAiCatalogJson,
+  renderServerCardJson,
+} from "../src/server-card.js";
 
 const here = import.meta.dirname;
 const mcpRoot = resolve(here, "..");
@@ -34,6 +40,12 @@ await mkdir(resolve(output, "static"), { recursive: true });
 await cp(dist, resolve(output, "static"), { recursive: true });
 // vercel.json only described the old static-only upload of dist; the prebuilt output uses config.json.
 await rm(resolve(output, "static/vercel.json"), { force: true });
+const cardFile = resolve(output, "static" + SERVER_CARD_PATH);
+await mkdir(resolve(cardFile, ".."), { recursive: true });
+await writeFile(cardFile, renderServerCardJson());
+const catalogFile = resolve(output, "static" + AI_CATALOG_PATH);
+await mkdir(resolve(catalogFile, ".."), { recursive: true });
+await writeFile(catalogFile, renderAiCatalogJson());
 
 const funcDir = resolve(output, "functions/mcp.func");
 await mkdir(funcDir, { recursive: true });

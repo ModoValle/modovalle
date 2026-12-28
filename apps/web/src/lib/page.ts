@@ -1,6 +1,7 @@
 /** Build-time rendering of the full page for one locale. */
 import { LOCALES, STRINGS, localePath, type Locale } from "./i18n.js";
 import { escapeHtml } from "./html.js";
+import { MCP_COPY_SCRIPT, renderMcpOnboarding } from "./mcp-page.js";
 import { renderSocialMeta } from "./social.js";
 import { countReviewed, DATA_REPO_URL, type LoadResult } from "./retailers.js";
 
@@ -16,7 +17,7 @@ const CHECK_ICON = `<svg class="icon-check" viewBox="0 0 16 16" width="16" heigh
 
 function renderMcp(locale: Locale): string {
   const t = STRINGS[locale];
-  return `<p class="mcp-line">${t.mcpLine} <span class="mcp-endpoint"><code class="mcp-url">${MCP_URL}</code><button type="button" class="copy-button" data-copy="${MCP_URL}" data-copied="${escapeHtml(t.copiedMcpUrl)}" data-failed="${escapeHtml(t.copyFailedMcpUrl)}" aria-label="${escapeHtml(t.copyMcpUrl)}" title="${escapeHtml(t.copyMcpUrl)}" hidden>${COPY_ICON}${CHECK_ICON}</button></span><span class="visually-hidden copy-status" role="status" aria-live="polite"></span></p>`;
+  return `<p class="mcp-line">${t.mcpLine} <span class="mcp-endpoint"><code class="mcp-url">${MCP_URL}</code><button type="button" class="copy-button" data-copy="${MCP_URL}" data-copied="${escapeHtml(t.copiedMcpUrl)}" data-failed="${escapeHtml(t.copyFailedMcpUrl)}" aria-label="${escapeHtml(t.copyMcpUrl)}" title="${escapeHtml(t.copyMcpUrl)}" hidden>${COPY_ICON}${CHECK_ICON}</button></span><span class="visually-hidden copy-status" role="status" aria-live="polite"></span> · <a href="${locale === "es" ? "/mcp/" : "/en/mcp/"}">${locale === "es" ? "Cómo conectarlo" : "How to connect"}</a></p>`;
 }
 
 export { escapeHtml } from "./html.js";
@@ -103,6 +104,7 @@ export function renderPage(locale: Locale, result: LoadResult): string {
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <script type="module" src="/src/main.ts"></script>
+    ${MCP_COPY_SCRIPT}
   </head>
   <body>
     <a class="skip-link" href="#main">${t.skip}</a>
@@ -132,6 +134,7 @@ ${tariffsItem(result, locale)}        <li><p>${t.freeLine}</p></li>
         </li>
         <li>${renderMcp(locale)}</li>
       </ul>
+      ${renderMcpOnboarding(locale)}
     </main>
 
     <footer class="site-footer">

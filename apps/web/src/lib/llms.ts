@@ -185,6 +185,9 @@ export function renderLlmsTxt(bundle: LlmsBundle): string {
     "",
     "- MCP server: " + MCP_PUBLIC_URL,
     "- Transport: Streamable HTTP. No authentication. Read-only.",
+    "- Setup guide: " + SITE_URL + "/mcp/ (Spanish) and " + SITE_URL + "/en/mcp/ (English).",
+    "- Server card: " + SITE_URL + "/.well-known/mcp/server-card.json",
+    "- Predefined prompts: `compare_electricity_tariffs` (optional `power_kw`, `annual_kwh`, `territory`), `compare_gas_tariffs` (optional `annual_kwh`, `tariff_group`) and `compare_dual_tariffs` (optional `power_kw`, `electricity_kwh`, `gas_kwh`, `territory`).",
     "- The server answers from a snapshot of ModoValle/data main bundled at deploy time. `dataset_info` returns the bundled commit (`data_commit`), its date (`data_date`) and its GitHub URL (`data_commit_url`).",
     "- Tools:",
     "  - `search_retailers`: search electricity and gas retailers by name, tax id (NIF/CIF) or commercial brand name, case- and accent-insensitive. Optional `query`; omit it to list retailers matching only the filters. Optional filters: `energy` (`electricity`, `gas`, `both`), `sells_to_households` (" +

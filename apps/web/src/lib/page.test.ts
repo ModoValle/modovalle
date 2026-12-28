@@ -221,7 +221,11 @@ describe("tariffsSentence", () => {
     expect(tariffsSentence({ ...loaded, gasTariffs: null }, "es")).toBeNull();
     expect(tariffsSentence({ ...loaded, status: "empty" }, "en")).toBeNull();
     // Only the page body: the share image alt text in <head> also names "tarifas de luz".
-    expect(renderPage("es", empty).split("<body")[1]).not.toContain("tarifas de luz");
+    expect(
+      renderPage("es", empty)
+        .split("<body")[1]
+        ?.replace(/<div class="mcp-onboarding">[\s\S]*?<\/section>\s*<\/div>/, ""),
+    ).not.toContain("tarifas de luz");
   });
 
   it("is rendered on the page as its own point", () => {

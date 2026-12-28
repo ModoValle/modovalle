@@ -29,6 +29,22 @@ export const vercelOutputConfig: VercelOutputConfig = {
       has: [{ type: "host", value: MCP_HOST }],
       dest: "/mcp-robots.txt",
     },
+    {
+      src: "^/\\.well-known/mcp/server-card\\.json$",
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Content-Type": "application/json; charset=utf-8",
+      },
+      continue: true,
+    },
+    {
+      src: "^/\\.well-known/ai-catalog\\.json$",
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Content-Type": "application/ai-catalog+json",
+      },
+      continue: true,
+    },
     { handle: "filesystem" },
   ],
 };
