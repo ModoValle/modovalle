@@ -42,7 +42,7 @@ The site is static and bilingual: Spanish at `/` and English at `/en/`, with an 
 
 ## MCP server
 
-The remote MCP server is a stateless Streamable HTTP endpoint at `https://mcp.modovalle.app`, deployed in the same Vercel project as the website. On `mcp.modovalle.app`, `/` routes directly to the MCP function; `/mcp` also reaches the function on every host as a fallback. A browser `GET` returns a short JSON description of the endpoint. It is read-only and requires no authentication.
+The remote MCP server is a stateless Streamable HTTP endpoint at `https://mcp.modovalle.app`, deployed in the same Vercel project as the website. On `mcp.modovalle.app`, `/` and `/mcp` route to the MCP function (built at `/_mcp`). On the website and preview hosts, `/mcp/` and `/en/mcp/` serve the static connection instructions, and `/mcp` redirects to `/mcp/`. A browser `GET` returns a short JSON description of the endpoint. It is read-only and requires no authentication.
 
 ### Tools (10)
 

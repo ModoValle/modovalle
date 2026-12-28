@@ -1792,6 +1792,13 @@ html[data-hero="4"] .hero-phrase[data-hero-phrase="4"] {
   gap: 0.75rem 1rem;
 }
 
+.footer-theme {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 0.75rem;
+  text-align: left;
+}
+
 .footer-x {
   text-decoration: underline dotted;
   text-underline-offset: 0.2em;
@@ -1831,4 +1838,79 @@ html[data-hero="4"] .hero-phrase[data-hero-phrase="4"] {
 
 .theme-icon {
   display: block;
+}
+
+/* English only: the underline follows the current word, without a box or reserved width. */
+html[lang="en"] .hero-phrase {
+  line-height: 1.3;
+}
+
+html[lang="en"] .swap-words {
+  display: inline-block;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  text-decoration-line: underline;
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.32em;
+  text-decoration-skip-ink: none;
+  box-decoration-break: clone;
+}
+
+html[lang="en"] .swap-a,
+html[lang="en"] .swap-b {
+  display: inline;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+
+html[lang="en"] .swap-b,
+html[lang="en"] .swap-words[data-word="b"] .swap-a {
+  display: none;
+}
+
+html[lang="en"] .swap-words[data-word="b"] .swap-b {
+  display: inline;
+}
+
+@keyframes en-swap-in {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[lang="en"] .swap-words[data-word] {
+    transition: width 0.25s ease;
+  }
+
+  html[lang="en"] .swap-words[data-word] .swap-a,
+  html[lang="en"] .swap-words[data-word] .swap-b {
+    animation: en-swap-in 0.25s ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[lang="en"] .swap-words,
+  html[lang="en"] .swap-words[data-word],
+  html[lang="en"] .swap-a,
+  html[lang="en"] .swap-b,
+  html[lang="en"] .swap-words[data-word] .swap-a,
+  html[lang="en"] .swap-words[data-word] .swap-b {
+    animation: none;
+    transition: none;
+    transform: none;
+    width: auto !important;
+  }
 }

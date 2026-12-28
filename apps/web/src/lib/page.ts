@@ -42,6 +42,26 @@ export const HERO_PICK_SCRIPT =
   ")))})()<" +
   "/script>";
 
+/** Keeps the English hero as tall as its taller variant so content below it does not move. */
+export const HERO_STABLE_SCRIPT =
+  "<script>(function(){var h=document.querySelector('.hero');if(!h)return;" +
+  "var m=window.matchMedia('(prefers-reduced-motion: reduce)');" +
+  "function fit(){h.style.minHeight='';if(m.matches)return;" +
+  "var p=null;var ps=h.querySelectorAll('.hero-phrase');" +
+  "for(var i=0;i<ps.length;i++){if(getComputedStyle(ps[i]).display!=='none')p=ps[i];}" +
+  "if(!p)return;var b=p.querySelector('.swap-words');if(!b)return;" +
+  "var old=b.getAttribute('data-word');var oldW=b.style.width;var oldT=b.style.transition;" +
+  "b.style.transition='none';b.style.width='';" +
+  "b.removeAttribute('data-word');var a=h.getBoundingClientRect().height;" +
+  "b.setAttribute('data-word','b');var c=h.getBoundingClientRect().height;" +
+  "if(old===null)b.removeAttribute('data-word');else b.setAttribute('data-word',old);" +
+  "b.style.width=oldW;b.style.transition=oldT;" +
+  "h.style.minHeight=Math.ceil(Math.max(a,c))+'px';}" +
+  "fit();window.addEventListener('resize',fit);m.addEventListener('change',fit);" +
+  "if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);" +
+  "})()<" +
+  "/script>";
+
 function renderSwap(locale: Locale): string {
   const [a, b] = HERO_WORDS[locale];
   return (
@@ -283,6 +303,7 @@ export function renderPage(locale: Locale, result: LoadResult): string {
       <div class="hero">
         ${renderHero(locale)}
       </div>
+      ${locale === "en" ? HERO_STABLE_SCRIPT : ""}
       ${realDataLine(result, locale)}
       ${renderEntries(locale, result)}
       ${renderRepos(locale)}
@@ -292,9 +313,9 @@ export function renderPage(locale: Locale, result: LoadResult): string {
       <div class="container footer-inner">
         <div class="footer-top">
           <p class="footer-meta"><a class="footer-x" href="${X_ACCOUNT_URL}">𝕏 ${X_ACCOUNT_HANDLE}</a> · <a href="${DATA_LICENSE_URL}">${t.footerLicense}</a></p>
-          ${renderThemeToggle(locale)}
         </div>
         <p class="footer-disclaimer">${t.disclaimer} · ${t.footerDaily} · <a href="/llms.txt">llms.txt</a> · <a href="https://xavijam.com">by xavijam</a></p>
+        <div class="footer-theme">${renderThemeToggle(locale)}</div>
       </div>
     </footer>
   </body>

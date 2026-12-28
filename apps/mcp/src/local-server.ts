@@ -31,11 +31,23 @@ export function startLocalServer(options: { port?: number; staticDir?: string } 
   const staticDir = options.staticDir ? resolve(options.staticDir) : undefined;
   const server = createServer((req, res) => {
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
-    // Mirrors the Vercel routing: /mcp on every host, and / on host mcp.modovalle.app.
+    // Without a static site, /mcp serves MCP on every host for local development.
+    // With a static site, mirrors Vercel: only the MCP host serves MCP at / and /mcp.
     const host = (req.headers.host ?? "").split(":")[0]?.toLowerCase();
     const mcpHostRoot = host === MCP_HOST && (path === "/" || path === "");
-    if (path === "/mcp" || path === "/mcp/" || mcpHostRoot) {
+    const mcpPath = path === "/mcp" || path === "/mcp/";
+    if (
+      mcpHostRoot ||
+      (mcpPath && (!staticDir || host === MCP_HOST)) ||
+      (staticDir && path === "/_mcp")
+    ) {
       void handler(req, res);
+      return;
+    }
+    if (staticDir && path === "/mcp") {
+      res.statusCode = 308;
+      res.setHeader("Location", "/mcp/");
+      res.end();
       return;
     }
     // Mirrors the Vercel rewrite of /robots.txt to /mcp-robots.txt on host mcp.modovalle.app.

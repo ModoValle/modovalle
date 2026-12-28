@@ -1,4 +1,7 @@
 import "./styles.css";
+import { startEnglishHeroSwap } from "./lib/hero-swap.js";
+
+startEnglishHeroSwap();
 
 // Copy-to-clipboard button for the MCP URL. Shown only when the browser supports it.
 const copyButton = document.querySelector<HTMLButtonElement>("button.copy-button");

@@ -1,9 +1,12 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { renderCatalogShell } from "./catalog.js";
 import { renderComparatorPage } from "./comparator-page.js";
-import { HERO_PHRASES, realDataLine, renderPage } from "./page.js";
-import { THEME_LABELS } from "./theme.js";
+import { HERO_PHRASES, HERO_STABLE_SCRIPT, realDataLine, renderPage } from "./page.js";
+import { THEME_LABELS, renderThemeToggle } from "./theme.js";
+import { renderMcpPage } from "./mcp-page.js";
 import type { LoadResult } from "./retailers.js";
 
 const empty: LoadResult = { status: "empty", retailers: [], message: "" };
@@ -43,6 +46,25 @@ describe("home redesign", () => {
       expect(phrase).toContain("de {w}");
       expect(phrase).not.toMatch(/\bla luz\b|\bel gas\b/);
     }
+  });
+
+  it("uses the per-word underline only in English and keeps the Spanish highlighted word", () => {
+    const css = readFileSync(resolve(import.meta.dirname, "../styles.css"), "utf8");
+    const base = css.slice(
+      css.indexOf(".swap-words {"),
+      css.indexOf(".swap-a,", css.indexOf(".swap-words {")),
+    );
+    expect(base).toContain("display: inline-grid;");
+    expect(base).toContain("background: var(--subtle);");
+    const english = css.slice(css.indexOf('html[lang="en"] .swap-words {'));
+    const rule = english.slice(0, english.indexOf("}"));
+    expect(rule).toContain("background: none;");
+    expect(rule).toContain("border: 0;");
+    expect(rule).toContain("text-decoration-line: underline;");
+    expect(rule).toContain("text-decoration-thickness: 0.09em;");
+    expect(rule).toContain("text-underline-offset: 0.32em;");
+    expect(renderPage("en", loaded)).toContain(HERO_STABLE_SCRIPT);
+    expect(renderPage("es", loaded)).not.toContain(HERO_STABLE_SCRIPT);
   });
 
   it("keeps the swapping word out of screen reader updates", () => {
@@ -116,6 +138,51 @@ describe("theme toggle", () => {
       expect(head).toContain("modovalle-theme");
       expect(head).toContain("prefers-color-scheme: dark");
       expect(head.indexOf("modovalle-theme")).toBeLessThan(head.indexOf("<title>"));
+    }
+  });
+
+  it("puts the theme switch last in the footer on representative pages", () => {
+    const check = (html: string, locale: "es" | "en", label: string) => {
+      const footer = html.slice(html.indexOf("<footer"), html.indexOf("</footer>"));
+      const toggle = renderThemeToggle(locale);
+      expect(footer.split('class="theme-switch"'), label).toHaveLength(2);
+      expect(footer.indexOf("footer-meta"), label).toBeGreaterThanOrEqual(0);
+      expect(footer.indexOf("footer-disclaimer"), label).toBeLessThan(footer.indexOf(toggle));
+      expect(footer.indexOf('href="/llms.txt"'), label).toBeLessThan(footer.indexOf(toggle));
+      expect(footer.indexOf("by xavijam"), label).toBeLessThan(footer.indexOf(toggle));
+      expect(
+        footer.trimEnd().endsWith('<div class="footer-theme">' + toggle + "</div>\n      </div>"),
+        label,
+      ).toBe(true);
+    };
+    pages.forEach((html, i) => check(html, i % 2 === 0 ? "es" : "en", "shell " + i));
+    for (const locale of ["es", "en"] as const)
+      check(renderMcpPage(locale, ""), locale, "mcp " + locale);
+
+    const dist = resolve(import.meta.dirname, "../../dist");
+    if (!existsSync(dist)) return;
+    const firstChild = (dir: string): string | undefined => {
+      const base = join(dist, dir);
+      if (!existsSync(base)) return undefined;
+      const child = readdirSync(base, { withFileTypes: true }).find(
+        (e) => e.isDirectory() && existsSync(join(base, e.name, "index.html")),
+      );
+      return child ? join(dir, child.name, "index.html") : undefined;
+    };
+    const built: [string | undefined, "es" | "en"][] = [
+      ["index.html", "es"],
+      ["en/index.html", "en"],
+      ["mcp/index.html", "es"],
+      ["en/mcp/index.html", "en"],
+      ["comparador/index.html", "es"],
+      ["en/comparator/index.html", "en"],
+      [firstChild("tarifas"), "es"],
+      [firstChild("en/tariffs"), "en"],
+      [firstChild("comercializadoras"), "es"],
+      [firstChild("en/retailers"), "en"],
+    ];
+    for (const [file, locale] of built) {
+      if (file !== undefined) check(readFileSync(join(dist, file), "utf8"), locale, file);
     }
   });
 

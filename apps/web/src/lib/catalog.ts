@@ -367,9 +367,9 @@ ${opts.mainHtml}
       <div class="container-wide footer-inner">
         <div class="footer-top">
           <p class="footer-meta"><a class="footer-x" href="${X_ACCOUNT_URL}">𝕏 ${X_ACCOUNT_HANDLE}</a> · <a href="${DATA_LICENSE_URL}">${t.footerLicense}</a></p>
-          ${renderThemeToggle(opts.locale)}
         </div>
         <p class="footer-disclaimer">${t.disclaimer} · ${t.footerDaily} · <a href="/llms.txt">llms.txt</a> · <a href="https://xavijam.com">by xavijam</a></p>
+        <div class="footer-theme">${renderThemeToggle(opts.locale)}</div>
       </div>
     </footer>
   </body>
