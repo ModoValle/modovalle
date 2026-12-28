@@ -25,6 +25,8 @@ env:
   VERCEL_CLI_VERSION: 69.2.0
   VERCEL_SCOPE: xavi-jam
   VERCEL_PROJECT: modovalle
+  # Public analytics website ID; it is embedded in the built HTML.
+  UMAMI_WEBSITE_ID: 7f6c1420-6261-41b7-b549-c3a4c16794a0
 
 jobs:
   production:
