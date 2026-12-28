@@ -16,6 +16,9 @@ function expectOnboarding(html: string, locale: "es" | "en") {
   expect(html).toContain("claude mcp add --transport http modovalle https://mcp.modovalle.app");
   expect(html).toContain("Claude.ai / Claude Desktop");
   expect(html).toContain("ChatGPT");
+  expect(html).toContain("<strong>Grok:</strong>");
+  expect(html).toContain('<a href="https://grok.com/connectors">grok.com/connectors</a>');
+  expect(html).toContain("New Connector");
   expect(html.split('class="mcp-prompt"').length - 1).toBe(3);
   expect(html).not.toMatch(/open source/i);
   expect(html).not.toMatch(/código abierto/i);

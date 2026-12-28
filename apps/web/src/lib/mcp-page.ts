@@ -167,7 +167,7 @@ export function renderMcpOnboarding(locale: Locale): string {
     ),
     "</section>",
     '<section class="mod-card">',
-    "<h2>" + (es ? "Claude y ChatGPT" : "Claude and ChatGPT") + "</h2>",
+    "<h2>" + (es ? "Claude, ChatGPT y Grok" : "Claude, ChatGPT and Grok") + "</h2>",
     "<ul>",
     es
       ? "<li><strong>Claude.ai / Claude Desktop:</strong> abre Ajustes → Conectores → Añadir conector personalizado, pega <code>" +
@@ -183,6 +183,13 @@ export function renderMcpOnboarding(locale: Locale): string {
       : "<li><strong>ChatGPT:</strong> in developer mode, add a connector or app with the MCP URL <code>" +
         MCP_ENDPOINT +
         "</code>, with no authentication.</li>",
+    es
+      ? '<li><strong>Grok:</strong> entra en <a href="https://grok.com/connectors">grok.com/connectors</a> (web, iOS o Android), pulsa New Connector y luego Custom, pon el nombre Modo Valle y la URL <code>' +
+        MCP_ENDPOINT +
+        "</code>, y guarda. No necesita autenticación.</li>"
+      : '<li><strong>Grok:</strong> go to <a href="https://grok.com/connectors">grok.com/connectors</a> (web, iOS or Android), select New Connector and then Custom, enter the name Modo Valle and the URL <code>' +
+        MCP_ENDPOINT +
+        "</code>, and save. No authentication is needed.</li>",
     "</ul>",
     "<h3>" + (es ? "Configuración JSON" : "JSON configuration") + "</h3>",
     codeBlock(
@@ -232,8 +239,8 @@ export function renderMcpPage(locale: Locale, assetsHtml: string): string {
     ? "Servidor MCP de Modo Valle: conecta tu asistente · Modo Valle"
     : "Modo Valle MCP server: connect your assistant · Modo Valle";
   const description = es
-    ? "Conecta Claude, ChatGPT, Cursor o VS Code al servidor MCP público y gratuito de Modo Valle para consultar tarifas de luz y gas domésticas de datos abiertos CC BY 4.0."
-    : "Connect Claude, ChatGPT, Cursor or VS Code to the free public Modo Valle MCP server to look up household electricity and gas tariffs from CC BY 4.0 open data.";
+    ? "Conecta Claude, ChatGPT, Grok, Cursor o VS Code al servidor MCP público y gratuito de Modo Valle para consultar tarifas de luz y gas domésticas de datos abiertos CC BY 4.0."
+    : "Connect Claude, ChatGPT, Grok, Cursor or VS Code to the free public Modo Valle MCP server to look up household electricity and gas tariffs from CC BY 4.0 open data.";
 
   const mainHtml = [
     es ? "      <h1>Servidor MCP de Modo Valle</h1>" : "      <h1>Modo Valle MCP server</h1>",

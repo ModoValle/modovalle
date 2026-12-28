@@ -67,6 +67,10 @@ describe("home redesign", () => {
 
   it("links the three entry points and the GitHub org", () => {
     const es = renderPage("es", loaded);
+    expect(es).toContain("Conéctalo en Cursor, VS Code, Claude, ChatGPT o Grok con una URL.");
+    expect(renderPage("en", loaded)).toContain(
+      "Connect it to Cursor, VS Code, Claude, ChatGPT or Grok with a URL.",
+    );
     for (const href of ["/comparador/", "/mcp/", "/tarifas/"]) {
       expect(es).toContain('href="' + href + '"');
     }

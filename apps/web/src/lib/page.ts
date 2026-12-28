@@ -157,8 +157,8 @@ function renderEntries(locale: Locale, result: LoadResult): string {
       es ? "/mcp/" : "/en/mcp/",
       es ? "Úsalo con tu IA" : "Use it with your AI",
       es
-        ? "Conéctalo en Cursor, VS Code, Claude o ChatGPT con una URL."
-        : "Connect it to Cursor, VS Code, Claude or ChatGPT with one URL.",
+        ? "Conéctalo en Cursor, VS Code, Claude, ChatGPT o Grok con una URL."
+        : "Connect it to Cursor, VS Code, Claude, ChatGPT or Grok with a URL.",
       ' <span class="home-entry-tag">MCP</span>',
     ) +
     "\n" +
