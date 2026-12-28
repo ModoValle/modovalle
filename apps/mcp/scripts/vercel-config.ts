@@ -53,6 +53,13 @@ export const vercelOutputConfig: VercelOutputConfig = {
       },
       continue: true,
     },
+    {
+      src: "^/[.]well-known/mcp-registry-auth$",
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+      },
+      continue: true,
+    },
     { handle: "filesystem" },
   ],
 };

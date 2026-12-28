@@ -75,11 +75,23 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           NOTIFIED_SHA: ${{ github.event.client_payload.sha }}
           NOTIFIED_REF: ${{ github.event.client_payload.ref }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # git ls-remote is not cached, unlike the GitHub contents API (max-age=60).
-          # Pinning the build to this commit SHA also avoids the raw.githubusercontent.com
+          # Pinning the build to this commit SHA avoids the raw.githubusercontent.com
           # cache for branch URLs (max-age=300), so the build always uses the latest data main.
-          sha=$(git ls-remote https://github.com/ModoValle/data.git refs/heads/main | cut -f1)
+          # Pass the Authorization header through stdin so the token never appears in logs
+          # or in the process arguments.
+          url="https://api.github.com/repos/ModoValle/data/commits/main"
+          if [ -n "${GITHUB_TOKEN:-}" ]; then
+            sha=$(printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" |
+              curl --fail --silent --show-error --retry 2 --config - \
+                -H "Accept: application/vnd.github+json" -H "Cache-Control: no-cache" "$url" |
+              jq -r '.sha')
+          else
+            sha=$(curl --fail --silent --show-error --retry 2 \
+                -H "Accept: application/vnd.github+json" -H "Cache-Control: no-cache" "$url" |
+              jq -r '.sha')
+          fi
           if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error title=Data ref::Could not resolve ModoValle/data main (got '$sha')."
             exit 1
@@ -97,6 +109,8 @@ jobs:
 
       - name: Build
         if: steps.token.outputs.available == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pnpm --filter @modovalle/web build
 
       - name: Install Vercel CLI
@@ -145,11 +159,15 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Install and build
+      - name: Install
         if: steps.token.outputs.available == 'true'
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm --filter @modovalle/web build
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        if: steps.token.outputs.available == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pnpm --filter @modovalle/web build
 
       - name: Install Vercel CLI
         if: steps.token.outputs.available == 'true'

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "app.modovalle/modovalle",
+  "title": "Modo Valle",
+  "description": "Read-only Spanish household electricity and gas tariffs and retailers (CC BY 4.0).",
+  "version": "0.1.0",
+  "websiteUrl": "https://modovalle.app",
+  "repository": {
+    "url": "https://github.com/ModoValle/modovalle",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.modovalle.app"
+    }
+  ]
+}
