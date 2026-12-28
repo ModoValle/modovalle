@@ -71,6 +71,14 @@ const headers = {
   "X-GitHub-Api-Version": "2022-11-28",
 };
 
+/** GitHub API headers, authenticated when GITHUB_TOKEN is set (raises the rate limit in CI). */
+export function githubApiHeaders(
+  env: Record<string, string | undefined> = process.env,
+): Record<string, string> {
+  const token = env.GITHUB_TOKEN?.trim() ?? "";
+  return token ? { ...headers, Authorization: "Bearer " + token } : { ...headers };
+}
+
 /** fetch with a timeout, retried a few times on network errors and 5xx responses. */
 async function fetchWithRetry(
   url: string,
@@ -95,7 +103,7 @@ async function fetchWithRetry(
 
 /**
  * Data ref to bundle: `MODOVALLE_DATA_REF` when set (the deploy workflow sets it to the
- * latest commit SHA of ModoValle/data main, resolved with `git ls-remote`), otherwise
+ * latest commit SHA of ModoValle/data main, resolved with the GitHub API), otherwise
  * `main`, which resolves to the latest commit of main. Invalid values fall back to `main`.
  */
 export function dataRefFromEnv(env: Record<string, string | undefined> = process.env): string {
@@ -105,7 +113,7 @@ export function dataRefFromEnv(env: Record<string, string | undefined> = process
 
 async function resolveCommit(ref: string): Promise<{ commit: string; commit_date: string }> {
   const url = `https://api.github.com/repos/${DATA_REPO}/commits/${encodeURIComponent(ref)}`;
-  const response = await fetchWithRetry(url, { headers });
+  const response = await fetchWithRetry(url, { headers: githubApiHeaders() });
   if (!response.ok) {
     throw new Error(`Could not resolve ${DATA_REPO}@${ref}: HTTP ${response.status}`);
   }
