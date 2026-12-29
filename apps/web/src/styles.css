@@ -1568,7 +1568,7 @@ html[data-hero="4"] .hero-phrase[data-hero-phrase="4"] {
   display: inline-grid;
   vertical-align: baseline;
   padding: 0 0.18em 0.02em;
-  background: var(--subtle);
+  background: var(--bg);
   border-bottom: 2px solid var(--fg);
 }
 
