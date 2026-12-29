@@ -10,7 +10,9 @@
 export const DEFAULT_UMAMI_ENDPOINT = "https://cloud.umami.is/api/send";
 export const DEFAULT_UMAMI_HOSTNAME = "mcp.modovalle.app";
 export const ANALYTICS_TIMEOUT_MS = 1500;
-const ANALYTICS_USER_AGENT = "modovalle-mcp/1.0 (+https://modovalle.app)";
+/** Stable, browser-like User-Agent: Umami drops events whose User-Agent isbot flags as a bot. */
+export const ANALYTICS_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 ModoValleMCP/1.0";
 
 export interface AnalyticsEnv {
   UMAMI_WEBSITE_ID?: string;
@@ -149,10 +151,18 @@ export async function sendUmamiEvents(
         headers: { "Content-Type": "application/json", "User-Agent": ANALYTICS_USER_AGENT },
         body: JSON.stringify(event),
         signal: AbortSignal.timeout(ANALYTICS_TIMEOUT_MS),
-      }).then(
-        () => undefined,
-        () => undefined,
-      ),
+      })
+        .then(async (response) => {
+          const body: unknown = await response.json();
+          if (
+            typeof body === "object" &&
+            body !== null &&
+            (body as { beep?: unknown }).beep === "boop"
+          ) {
+            console.debug("[modovalle] analytics: Umami discarded an event as bot traffic");
+          }
+        })
+        .catch(() => undefined),
     ),
   ).catch(() => undefined);
 }

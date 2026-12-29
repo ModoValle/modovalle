@@ -1,6 +1,8 @@
+import { isbot } from "isbot";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  ANALYTICS_USER_AGENT,
   analyticsEnabled,
   buildUmamiEvents,
   extractMcpEvents,
@@ -99,11 +101,39 @@ describe("MCP analytics", () => {
     });
     await sendUmamiEvents(events, {}, ok);
     const init = (ok.mock.calls[0] as unknown as [string, RequestInit])[1];
-    expect((init.headers as Record<string, string>)["User-Agent"]).toBe(
-      "modovalle-mcp/1.0 (+https://modovalle.app)",
-    );
+    expect((init.headers as Record<string, string>)["User-Agent"]).toBe(ANALYTICS_USER_AGENT);
     const failing = vi.fn(() => Promise.reject(new Error("down")));
     await expect(sendUmamiEvents(events, {}, failing)).resolves.toBeUndefined();
+  });
+
+  it("uses a User-Agent that Umami's bot detection accepts", () => {
+    expect(isbot(ANALYTICS_USER_AGENT)).toBe(false);
+    expect(isbot("modovalle-mcp/1.0 (+https://modovalle.app)")).toBe(true);
+  });
+
+  it("logs at debug level when Umami discards an event", async () => {
+    const debug = vi.spyOn(console, "debug").mockImplementation(() => undefined);
+    try {
+      const events = buildUmamiEvents(extractMcpEvents({ method: "tools/list" }, UA, 200, 1), {
+        UMAMI_WEBSITE_ID: "site-1",
+      });
+      const dropped = vi.fn(() => Promise.resolve(new Response('{"beep":"boop"}')));
+      await sendUmamiEvents(events, {}, dropped);
+      expect(debug).toHaveBeenCalledTimes(1);
+      expect(debug).toHaveBeenCalledWith(
+        "[modovalle] analytics: Umami discarded an event as bot traffic",
+      );
+
+      debug.mockClear();
+      const stored = vi.fn(() => Promise.resolve(new Response('{"sessionId":"test"}')));
+      await sendUmamiEvents(events, {}, stored);
+      const invalid = vi.fn(() => Promise.resolve(new Response("not json")));
+      await expect(sendUmamiEvents(events, {}, invalid)).resolves.toBeUndefined();
+      await sendUmamiEvents(events, {}, stored);
+      expect(debug).not.toHaveBeenCalled();
+    } finally {
+      debug.mockRestore();
+    }
   });
 
   it("never throws on malformed bodies", () => {
