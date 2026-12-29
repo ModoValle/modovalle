@@ -55,7 +55,7 @@ describe("home redesign", () => {
       css.indexOf(".swap-a,", css.indexOf(".swap-words {")),
     );
     expect(base).toContain("display: inline-grid;");
-    expect(base).toContain("background: var(--subtle);");
+    expect(base).toContain("background: var(--bg);");
     const english = css.slice(css.indexOf('html[lang="en"] .swap-words {'));
     const rule = english.slice(0, english.indexOf("}"));
     expect(rule).toContain("background: none;");
