@@ -1,5 +1,7 @@
 # Modo Valle
 
+[![Glama MCP connector score](https://glama.ai/mcp/connectors/app.modovalle/modovalle/badges/score.svg)](https://glama.ai/mcp/connectors/app.modovalle/modovalle)
+
 Modo Valle is a free, personal project to compare Spanish household electricity (2.0TD) and natural gas (RL.1–RL.3) tariffs, MCP first.
 
 - Website & interactive comparator: [modovalle.app](https://modovalle.app) (ES) · [modovalle.app/en/](https://modovalle.app/en/) (EN)

@@ -1528,6 +1528,14 @@ main {
 .mcp-tools code {
   font-size: 0.85rem;
 }
+.mcp-directory {
+  margin: 1.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.mcp-directory a {
+  color: var(--muted);
+}
 
 /* Home redesign */
 .hero {

@@ -46,6 +46,28 @@ describe("MCP onboarding", () => {
   }
 });
 
+describe("MCP directory link", () => {
+  for (const locale of ["es", "en"] as const) {
+    it("links to Glama at the end of the " + locale + " MCP page", async () => {
+      const link =
+        '<p class="mcp-directory">' +
+        (locale === "es" ? "También en " : "Also on ") +
+        '<a href="https://glama.ai/mcp/connectors/app.modovalle/modovalle">Glama</a></p>';
+      const built = await readFile(
+        resolve(webRoot, "dist", locale === "es" ? "mcp/index.html" : "en/mcp/index.html"),
+        "utf8",
+      );
+      for (const html of [renderMcpPage(locale, ""), built]) {
+        const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+        expect(main.trimEnd().endsWith(link)).toBe(true);
+        expect(main).toContain(renderMcpOnboarding(locale));
+        expect(main.indexOf(link)).toBeGreaterThan(main.lastIndexOf("</section>"));
+        expect(html).not.toContain("glama.ai/mcp/connectors/app.modovalle/modovalle/badges");
+      }
+    });
+  }
+});
+
 describe("built discovery files", () => {
   it("publishes the sitemap entries, llms.txt references, server card and AI catalog", async () => {
     const dist = resolve(webRoot, "dist");
