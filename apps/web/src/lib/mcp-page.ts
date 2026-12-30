@@ -258,6 +258,9 @@ export function renderMcpPage(locale: Locale, assetsHtml: string): string {
       "</div>",
     renderMcpOnboarding(locale),
     renderMcpTools(locale),
+    '      <p class="mcp-directory">' +
+      (es ? "También en " : "Also on ") +
+      '<a href="https://glama.ai/mcp/connectors/app.modovalle/modovalle">Glama</a></p>',
   ].join("\n");
 
   return renderCatalogShell({
